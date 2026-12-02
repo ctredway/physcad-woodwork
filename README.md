@@ -2,6 +2,10 @@
 
 Cabinet carcasses as editable timeline features, with a cut list.
 
+![A 54" kitchen base with inset fronts: a drawer across the top, a drawer over a door, a bank of four drawers and a door, with bar pulls](docs/screenshots/kitchen-base.png)
+
+![The same cabinet with the fronts hidden: drawer boxes, adjustable shelves, shelf-pin holes and hinge plates](docs/screenshots/kitchen-base-open.png)
+
 ## What it makes
 
 One **Cabinet** tile on the timeline builds these boards as separate bodies:

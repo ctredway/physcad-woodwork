@@ -11,5 +11,5 @@
   "permissions": ["model.read", "model.write", "ui", "files"],
   "ui": [{ "id": "cabinet", "title": "Cabinet", "html": "panel.html", "place": "right", "width": 320 }],
   "features": [{ "kind": "cabinet", "title": "Cabinet", "build": "build-cabinet.js", "panel": "cabinet" }],
-  "devIgnore": ["src/**", "tools/**", "test/**", "dist/**", "*.md", "jsconfig.json", "physcad-plugin.d.ts", ".git/**", ".gitignore"]
+  "devIgnore": ["src/**", "tools/**", "test/**", "dist/**", "docs/**", "*.md", "jsconfig.json", "physcad-plugin.d.ts", ".git/**", ".gitignore"]
 }
