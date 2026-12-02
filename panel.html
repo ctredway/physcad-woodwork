@@ -10,6 +10,8 @@
   #elev .carcass { fill: currentColor; fill-opacity: .06; stroke: currentColor; stroke-opacity: .45; }
   #elev .board { fill: currentColor; fill-opacity: .22; stroke: none; }
   #elev .front { fill: currentColor; fill-opacity: .16; stroke: currentColor; stroke-opacity: .75; }
+  #elev .hinge { fill: none; stroke: currentColor; stroke-opacity: .6; }
+  #elev circle { vector-effect: non-scaling-stroke; }
   #elev .pull { stroke: currentColor; stroke-opacity: .8; stroke-linecap: round; stroke-width: 2.5; }
   #elev rect, #elev line { vector-effect: non-scaling-stroke; }
   #elev .hit { fill: transparent; stroke: none; cursor: pointer; }
@@ -46,11 +48,15 @@
   <p class="hint note" id="bayLabel"></p>
   <pc-row label="Front" data-tx="Front"><pc-segmented id="frontType"><button value="none" data-tx="Open">Open</button><button value="doors" data-tx="Doors">Doors</button><button value="drawers" data-tx="Drawers">Drawers</button><button value="drawerDoors" data-tx="Drawer + doors">Drawer + doors</button></pc-segmented></pc-row>
   <pc-row label="Doors" data-tx="Doors" id="rowDoors"><pc-segmented id="doors"><button value="0" data-tx="Auto">Auto</button><button value="1">1</button><button value="2">2</button></pc-segmented></pc-row>
+  <pc-row label="Hinges" data-tx="Hinges" id="rowHinge"><pc-segmented id="hinge"><button value="auto" data-tx="Auto">Auto</button><button value="left" data-tx="Left">Left</button><button value="right" data-tx="Right">Right</button></pc-segmented></pc-row>
   <pc-row label="Drawers" data-tx="Drawers" id="rowDrawers"><pc-number id="drawers" kind="number" min="1" max="8" step="1"></pc-number></pc-row>
   <pc-row label=" " id="rowAllBays"><button id="allBays" data-tx="Same for every bay">Same for every bay</button></pc-row>
   <pc-row label="Top drawer" data-tx="Top drawer" id="rowTopDrawer"><pc-number id="topDrawerHeight" kind="length" min="60"></pc-number></pc-row>
   <pc-row label="Reveal" data-tx="Reveal" id="rowReveal"><pc-number id="reveal" kind="length" min="0" step="0.5"></pc-number></pc-row>
   <pc-row label="Front board" data-tx="Front board" id="rowFrontT"><pc-number id="frontThickness" kind="length" min="3"></pc-number></pc-row>
+  <h4 data-tx="Hardware" id="hHardware">Hardware</h4>
+  <pc-row label="Hinges and pulls" data-tx="Hinges and pulls" id="rowHardware"><pc-segmented id="hardware"><button value="true" data-tx="Yes">Yes</button><button value="false" data-tx="No">No</button></pc-segmented></pc-row>
+  <pc-row label="Pull centres" data-tx="Pull centres" id="rowPull"><pc-number id="pullSpacing" kind="length" min="20"></pc-number></pc-row>
   <h4 data-tx="Drawer boxes" id="hDrawers">Drawer boxes</h4>
   <pc-row label="Box sides" data-tx="Box sides" id="rowBoxT"><pc-number id="boxThickness" kind="length" min="5"></pc-number></pc-row>
   <pc-row label="Slide gap" data-tx="Slide gap" id="rowSlide"><pc-number id="slideClearance" kind="length" min="0"></pc-number></pc-row>

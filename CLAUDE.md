@@ -37,13 +37,15 @@ A PhysCAD plugin (id `com.tredway.woodwork`, apiVersion 1) that adds a **cabinet
 ## Design decisions
 
 - Fronts: full overlay slabs, chosen per bay (`fronts[i] = {type: none|doors|drawers|drawerDoors, doors: 0 auto|1|2, drawers: 1..8}`). Reveal between fronts, half a reveal at the cabinet edges; over a divider two bays' fronts meet at its centre. Auto doors: 2 when the bay's front is wider than 620 mm.
-- Drawer boxes: simple box for side-mount slides (sides/front/back, bottom in a groove), as deep as the longest standard slide that fits; each box fills its opening less `drawerGap` above and below, so top and bottom boxes of a bank are shorter than the middle ones (on purpose). No hardware yet.
+- Drawer boxes: simple box for side-mount slides (sides/front/back, bottom in a groove), as deep as the longest standard slide that fits; each box fills its opening less `drawerGap` above and below, so top and bottom boxes of a bank are shorter than the middle ones (on purpose).
 - `topDrawerAcross`: one full-width drawer on a fixed **Drawer shelf** centred on the reveal under its front; dividers stop at the shelf (dadoed into it with dado joints); bays' fronts, shelves and boxes stay below.
 - Panel: a clickable front view replaced the old Bay number field.
 - New cabinets default to doors (`fronts` undefined); cabinets saved without fronts stay without.
 
 - DXF: `wwFlat` lays a board flat (grain along X, the face with the most machining up, mirrored as needed so it's seen from that face); `wwTurn` turns it half a turn; files keep whichever way round sorts first, so mirror-image boards that are the same piece flipped share a file. `wwLoops` traces outlines on a grid of the cut edges; round coordinates to 1e-6 mm (not 1e-3: 1/16" sizes end in ...75), or slivers between grid lines a hair apart lose whole pockets (this happened, see the test).
 - Left and right carcass sides are true mirror parts (notch at the front, rabbet at the back), so they get a file each.
+- Hardware (`hardware: true`; chosen by Clint: Euro cup hinges, bar pulls with chosen spacing, door pulls near the top; output holes + DXF layers + hardware list + simple 3D). `wwHardware` runs after the fronts. Hinge cups snap to `zi0 + pinMargin + 16 + 32k` so the plate holes (±16 mm) land on the shelf-pin line at `pinInset`; plate holes on the same line and size as a pin hole merge into it (`addHole`). Hinge side per bay `fronts[i].hinge` auto|left|right (auto: left, right in the last of several bays); pairs hinge on their outer edges. Hinged on a divider = half overlay, on a side = full (separate rows in the hardware list). Pulls on the opening edge. On for new cabinets (addCabinet and the panel), off for saved ones (same pattern as fronts). 3D hardware is role `hardware` in two grouped bodies, Hinges and Pulls; it is left out of the cut list, DXF and board checks.
+- Holes are `{hole: {ax, a0, len, at: [x, y, z], d}}` (any axis); `wwFlat` and the tests use that form.
 
 ## History
 
@@ -52,6 +54,8 @@ A PhysCAD plugin (id `com.tredway.woodwork`, apiVersion 1) that adds a **cabinet
 
 - **2026-12-02, 0.4.0** (released): batch DXF export for CNC (`exportDxf`, panel button), chosen by Clint: CNC router layers with depths, one file per board, all sheet goods, grouped by material and thickness. PhysCAD doesn't let plugins create subfolders (tried 2026-12-02), so all files go in the picked folder with the material first in each name. Checked in PhysCAD: Kitchen base wrote 32 files, byte-identical to `wwDxfFiles`.
 
+- **2026-12-02, 0.5.0** (not released yet): hinges and pulls (above). Tests: hardware variant of every case (1728), rules for hinge counts, cup and plate positions on the pin line, pull spacing and edges, no overlapping holes, hardware bodies clear of the carcass; exact hand-checked Kitchen base values; refusals; panel test for the Hardware switch, pull centres and hinge side; mutation-checked. Checked in PhysCAD: Kitchen base with hardware, door volume and a plate hole match by hand.
+
 ## Ideas not started
 
-From the README's Planned list: inset and half-overlay fronts; hinges and pulls; undermount slides.
+From the README's Planned list: inset and half-overlay fronts; undermount slides; knobs and other pulls.

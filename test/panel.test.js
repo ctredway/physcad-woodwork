@@ -36,6 +36,28 @@ setTimeout(() => {
   ok(els.bayLabel.textContent === "", "no bay line for one bay");
   ok(els.rowAllBays.hidden, "no 'same for every bay' for one bay");
 
+  // hardware: on for a new cabinet; the real pull and the hinge cups are drawn
+  ok(ctx.read().hardware === true, "a new cabinet has hinges and pulls");
+  const circles = () => svg().children.filter((e) => e.tag === "circle");
+  const W0 = Number(els.width.value);
+  ok(circles().length === 2 && circles().every((c) => Number(c.attrs.cx) < W0 / 2), "two hinge cups, on the left (Auto)");
+  ok(!els.rowHinge.hidden && !els.rowPull.hidden, "hinge side and pull centres shown");
+  let pl = ofClass("pull")[0];
+  ok(Math.abs(Number(pl.attrs.y2) - Number(pl.attrs.y1) + 95.25) < 1e-6 && Number(pl.attrs.x1) > W0 / 2, "the pull: 3 3/4\" centres, on the right edge");
+  setSeg("hinge", "right");
+  ok(ctx.read().fronts[0].hinge === "right" && circles().every((c) => Number(c.attrs.cx) > W0 / 2), "hinges moved to the right");
+  ok(Number(ofClass("pull")[0].attrs.x1) < W0 / 2, "and the pull to the left");
+  setNum("pullSpacing", 128);
+  pl = ofClass("pull")[0];
+  ok(Math.abs(Number(pl.attrs.y2) - Number(pl.attrs.y1) + 128) < 1e-6, "pull centres follow the setting");
+  setSeg("hinge", "auto"); setNum("pullSpacing", 95.25);
+  setSeg("hardware", "false");
+  ok(circles().length === 0 && ofClass("pull").length === 1 && els.rowPull.hidden && els.rowHinge.hidden, "hardware off: no hinges, a sketched pull, rows hidden");
+  setSeg("hardware", "true");
+  setSeg("doors", "2");
+  ok(els.rowHinge.hidden && circles().length === 4, "two doors: hinges on both outer edges, no hinge-side row");
+  setSeg("doors", "0");
+
   // three bays: bay 1 picked, each a door
   setNum("dividers", 2); setNum("width", 1371.6);
   ok(hits().length === 3 && selected() === 0, "three bays, the first picked");

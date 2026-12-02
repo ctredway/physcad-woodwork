@@ -2,10 +2,11 @@
 /// <reference path="../physcad-plugin.d.ts" />
 const $ = (id) => document.getElementById(id);
 const NUMS = ["width", "height", "depth", "thickness", "dadoDepth", "backThickness", "toeKickHeight", "toeKickSetback", "dividers", "shelves",
-  "reveal", "frontThickness", "topDrawerHeight", "boxThickness", "slideClearance", "x", "y", "z", "rotation"];
-const SEGS = ["system", "joinery", "top", "back", "shelfType", "shelfPins", "topDrawerAcross"];
-const STOCK = ["thickness", "backThickness", "dadoDepth", "toeKickHeight", "toeKickSetback", "reveal", "frontThickness", "topDrawerHeight", "boxThickness", "slideClearance"];
-const HIDDEN_STOCK = ["sheet", "shelfSetback", "shelfClearance", "railDepth", "boxBottom", "boxGrooveUp", "drawerGap", "boxStep", "slides"];
+  "reveal", "frontThickness", "topDrawerHeight", "boxThickness", "slideClearance", "pullSpacing", "x", "y", "z", "rotation"];
+const SEGS = ["system", "joinery", "top", "back", "shelfType", "shelfPins", "topDrawerAcross", "hardware"];
+const STOCK = ["thickness", "backThickness", "dadoDepth", "toeKickHeight", "toeKickSetback", "reveal", "frontThickness", "topDrawerHeight", "boxThickness", "slideClearance", "pullSpacing"];
+const HIDDEN_STOCK = ["sheet", "shelfSetback", "shelfClearance", "railDepth", "boxBottom", "boxGrooveUp", "drawerGap", "boxStep", "slides", "hingeEnd", "pullEdge", "pullTop", "twoPullsOver"];
+const NO_FRONT = { type: "none", doors: 0, drawers: 3, hinge: "auto" };
 const feature = physcad.panel && physcad.panel.feature;
 let editId = feature ? feature.id : null;
 let current = {}; // everything the feature keeps (hidden settings too)
@@ -23,13 +24,13 @@ const bayIndex = () => selBay;
 function selectBay(i) { readBay(); current.fronts = fronts; selBay = i; showBay(); rows(); }
 function showBay() {
   fronts = (current.fronts || []).map((f) => Object.assign({}, f));
-  const f = fronts[bayIndex()] || { type: "none", doors: 0, drawers: 3 };
-  $("frontType").value = f.type; $("doors").value = String(f.doors); $("drawers").value = f.drawers;
+  const f = fronts[bayIndex()] || NO_FRONT;
+  $("frontType").value = f.type; $("doors").value = String(f.doors); $("drawers").value = f.drawers; $("hinge").value = f.hinge || "auto";
 }
 function readBay() {
   const i = bayIndex();
-  while (fronts.length <= i) fronts.push({ type: "none", doors: 0, drawers: 3 });
-  fronts[i] = { type: $("frontType").value, doors: Number($("doors").value), drawers: Number($("drawers").value) };
+  while (fronts.length <= i) fronts.push(Object.assign({}, NO_FRONT));
+  fronts[i] = { type: $("frontType").value, doors: Number($("doors").value), drawers: Number($("drawers").value), hinge: $("hinge").value || "auto" };
 }
 function read() {
   const p = Object.assign({}, current);
@@ -37,8 +38,9 @@ function read() {
   for (const k of SEGS) p[k] = $(k).value;
   p.shelfPins = p.shelfPins === "true";
   p.topDrawerAcross = p.topDrawerAcross === "true";
+  p.hardware = p.hardware === "true";
   const nb = p.dividers + 1;
-  while (fronts.length < nb) fronts.push(Object.assign({}, fronts[fronts.length - 1] || { type: "none", doors: 0, drawers: 3 }));
+  while (fronts.length < nb) fronts.push(Object.assign({}, fronts[fronts.length - 1] || NO_FRONT));
   p.fronts = fronts.slice(0, nb);
   return p;
 }
@@ -53,12 +55,15 @@ function rows() {
   if (selBay > nb - 1) { selBay = nb - 1; current.fronts = fronts; showBay(); }
   $("rowAllBays").hidden = nb < 2;
   $("bayLabel").textContent = nb < 2 ? "" : physcad.tx("Bay {0} of {1}: click a bay to set its fronts", selBay + 1, nb);
-  draw(p);
+  const shown = draw(p);
   $("rowDoors").hidden = !(f.type === "doors" || f.type === "drawerDoors");
+  // hinge side: for a bay with one door, when there's hardware
+  $("rowHinge").hidden = !(p.hardware && shown && shown.doorsIn(selBay) === 1);
   $("rowDrawers").hidden = f.type !== "drawers";
   const any = (t) => (t === "drawer" && p.topDrawerAcross) || p.fronts.some((x) => x.type === t || (t === "drawer" && (x.type === "drawers" || x.type === "drawerDoors")));
   const anyFront = p.topDrawerAcross || p.fronts.some((x) => x.type !== "none");
   $("rowReveal").hidden = !anyFront; $("rowFrontT").hidden = !anyFront;
+  $("hHardware").hidden = !anyFront; $("rowHardware").hidden = !anyFront; $("rowPull").hidden = !(anyFront && p.hardware);
   $("rowTopDrawer").hidden = !(p.topDrawerAcross || any("drawerDoors"));
   $("hDrawers").hidden = !any("drawer"); $("rowBoxT").hidden = !any("drawer"); $("rowSlide").hidden = !any("drawer");
   $("apply").textContent = physcad.tx(editId ? "Apply" : "Add");
@@ -74,7 +79,7 @@ function svgEl(tag, attrs, parent) {
 }
 function draw(p) {
   const box = $("elev"); box.textContent = "";
-  let n; try { n = wwNormalize(p); } catch (e) { return; }
+  let n; try { n = wwNormalize(p); } catch (e) { return null; }
   // the parts; if this layout doesn't fit, the bare carcass (so bays can still be picked)
   let parts = null;
   for (const q of [n, Object.assign({}, n, { topDrawerAcross: false, fronts: n.fronts.map(() => ({ type: "none", doors: 0, drawers: 1 })) })]) {
@@ -85,7 +90,7 @@ function draw(p) {
   const rect = (x0, z0, x1, z1, cls) => svgEl("rect", { x: x0, y: H - z1, width: Math.max(0, x1 - x0), height: Math.max(0, z1 - z0), class: cls }, svg);
   const line = (x0, z0, x1, z1, cls) => svgEl("line", { x1: x0, y1: H - z0, x2: x1, y2: H - z1, class: cls }, svg);
   rect(0, 0, W, H, "carcass");
-  if (!parts) return;
+  if (!parts) return null;
   // carcass boards seen from the front (back and drawer boxes left out), then the fronts over them
   const FRONTS = ["door", "drawerFront"];
   const divs = parts.filter((q) => q.role === "divider").map((q) => (q.box[0] + q.box[3]) / 2).sort((a, b) => a - b);
@@ -96,9 +101,11 @@ function draw(p) {
     if (q.role === "shelf" && n.fronts[bayOf((q.box[0] + q.box[3]) / 2)].type !== "none") continue; // behind doors
     rect(q.box[0], q.box[2], q.box[3], q.box[5], "board");
   }
+  const hw = parts.filter((q) => q.role === "hardware");
   for (const q of parts) if (FRONTS.includes(q.role)) {
     const [x0, , z0, x1, , z1] = q.box, w = x1 - x0, h = z1 - z0;
     rect(x0, z0, x1, z1, "front");
+    if (hw.length) continue; // the real pulls and hinges are drawn below
     if (q.role === "drawerFront") { const l = Math.min(w / 3, 120); line((x0 + x1 - l) / 2, (z0 + z1) / 2, (x0 + x1 + l) / 2, (z0 + z1) / 2, "pull"); }
     else { // a door's pull on the edge toward the middle of its bay (right edge for a single door)
       const k = bayOf((x0 + x1) / 2);
@@ -106,6 +113,11 @@ function draw(p) {
       const px = right ? x1 - Math.min(40, w / 6) : x0 + Math.min(40, w / 6), l = Math.min(h / 4, 120), pz = z1 - Math.min(h / 4, 150);
       line(px, pz - l / 2, px, pz + l / 2, "pull");
     }
+  }
+  // hardware: each bar pull as a line between its holes, each hinge cup as a small circle
+  for (const q of hw) {
+    if (q.hw === "pull") line(q.line[0], q.line[1], q.line[2], q.line[3], "pull");
+    else if (q.cyl && (q.hw === "hingeFull" || q.hw === "hingeHalf")) svgEl("circle", { cx: q.cyl.at[0], cy: H - q.cyl.at[2], r: q.cyl.d / 2, class: "hinge" }, svg);
   }
   // the bays to click: between the dividers' centres, from the bottom to the drawer shelf (or the top)
   const shelf = parts.find((q) => q.key === "drawer_shelf");
@@ -117,6 +129,8 @@ function draw(p) {
     r.addEventListener("click", () => selectBay(i));
     if (nb > 1) { const t = svgEl("text", { x: xs[i] + fs * 0.9, y: H - z1 + fs * 1.3, "font-size": fs }, svg); t.textContent = String(i + 1); }
   }
+  const doors = parts.filter((q) => q.role === "door");
+  return { doorsIn: (i) => doors.filter((q) => bayOf((q.box[0] + q.box[3]) / 2) === i).length };
 }
 function check(p) {
   try { wwParts(wwNormalize(p)); $("err").textContent = ""; return true; }
@@ -144,6 +158,7 @@ async function init() {
     const last = await physcad.storage.get("last");
     p = Object.assign({}, last && last.system === system ? last : {}, { system, x: 0, y: 0, z: 0, rotation: 0 });
     if (!Array.isArray(p.fronts) || !p.fronts.length) p.fronts = [{ type: "doors" }];
+    if (p.hardware === undefined) p.hardware = true; // new cabinets get hinges and pulls
     p = wwNormalize(p);
   }
   show(p);
@@ -158,7 +173,7 @@ async function init() {
     }
     preview();
   });
-  for (const k of ["frontType", "doors"]) $(k).addEventListener("change", () => { readBay(); preview(); });
+  for (const k of ["frontType", "doors", "hinge"]) $(k).addEventListener("change", () => { readBay(); preview(); });
   for (const ev of ["input", "change"]) $("drawers").addEventListener(ev, () => { readBay(); preview(); });
   $("allBays").addEventListener("click", () => { readBay(); const f = fronts[bayIndex()]; fronts = fronts.map(() => Object.assign({}, f)); preview(); });
   $("apply").addEventListener("click", apply);

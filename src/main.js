@@ -32,9 +32,12 @@ const PARAMS_SCHEMA = {
       items: { type: "object", properties: {
         type: { type: "string", enum: ["none", "doors", "drawers", "drawerDoors"], description: "drawerDoors: one drawer over doors" },
         doors: { type: "integer", enum: [0, 1, 2], description: "0: auto (2 when the bay is wider than 620 mm)" },
-        drawers: { type: "integer", minimum: 1, maximum: 8, description: "Equal drawers (type drawers)" } } },
+        drawers: { type: "integer", minimum: 1, maximum: 8, description: "Equal drawers (type drawers)" },
+        hinge: { type: "string", enum: ["auto", "left", "right"], description: "Hinge side of a single door (auto: left, right in the last of several bays)" } } },
     },
     topDrawerAcross: { type: "boolean", description: "One drawer across the top of every bay (topDrawerHeight tall), on a fixed drawer shelf; the bays' fronts go under it" },
+    hardware: { type: "boolean", description: "Euro cup hinges and bar pulls: cup, dowel, plate and pull holes in the boards, simple 3D hinges and pulls, and a hardware list. New cabinets default to true." },
+    pullSpacing: { type: "number", description: "Bar pull hole centres (mm): 96, 128, 160 ... or 76.2, 95.25 (3 3/4\"), 127 ..." },
     reveal: { type: "number", description: "Gap between fronts" },
     frontThickness: { type: "number" },
     topDrawerHeight: { type: "number", description: "Front height of the drawer in drawerDoors bays" },
@@ -77,6 +80,7 @@ async function wwNewComponent(name, parent) {
 async function wwAddCabinet(params, name, own = true) {
   params = Object.assign({}, params || {});
   if (params.fronts === undefined) params.fronts = [{ type: "doors" }]; // doors unless told otherwise
+  if (params.hardware === undefined) params.hardware = true; // and hinges and pulls (older cabinets keep none)
   const p = await wwFill(params);
   const doc = await wwDoc();
   const active = doc.activeComponent || "root";
@@ -172,7 +176,7 @@ physcad.commands.register({
     const fs = (await physcad.features.list()).filter((f) => f.kind === "cabinet");
     return fs.map((f) => {
       let parts = null, error = f.error || null;
-      try { parts = wwParts(wwNormalize(f.params)).map((q) => Object.assign({ name: q.name }, wwBoardSize(q))); } catch (e) { error = e.message; }
+      try { parts = wwParts(wwNormalize(f.params)).filter((q) => q.role !== "hardware").map((q) => Object.assign({ name: q.name }, wwBoardSize(q))); } catch (e) { error = e.message; }
       return { id: f.id, name: f.name, suppressed: !!f.suppressed, params: f.params, boards: parts, error };
     });
   },
@@ -181,7 +185,7 @@ physcad.commands.register({
 physcad.commands.register({
   id: "cutList",
   title: "Cabinet cut list",
-  description: "Make a cut list (CSV) of the cabinets in the document and offer to save it. system: imperial (inches, fractions) or metric (mm); default the saved choice. save false: only return the rows.",
+  description: "Make a cut list (CSV) of the cabinets in the document, with their hinges and pulls, and offer to save it. system: imperial (inches, fractions) or metric (mm); default the saved choice. save false: only return the rows.",
   params: { type: "object", properties: { system: { type: "string", enum: ["imperial", "metric"] }, save: { type: "boolean" }, ids: { type: "array", items: { type: "string" } } }, additionalProperties: false },
   async run({ system, save = true, ids } = {}) {
     let fs = (await physcad.features.list()).filter((f) => f.kind === "cabinet" && !f.suppressed);
@@ -204,6 +208,7 @@ physcad.commands.register({
       system, saved,
       rows: cl.rows.map((r) => ({ cabinet: r.cabinet, part: r.part, qty: r.qty, length: wwFormat(r.length, system), width: wwFormat(r.width, system), thickness: wwFormat(r.thickness, system), material: r.material, notes: r.notes })),
       sheets: cl.sheets.map((s) => ({ stock: s.stock, sheets: s.sheets })),
+      hardware: cl.hardware,
     };
   },
 });
