@@ -16,6 +16,14 @@ One **Cabinet** tile on the timeline builds these boards as separate bodies:
   - **Adjustable** shelves are loose, with clearance and a setback from the front. Shelf-pin holes are 5 mm at 32 mm spacing, in two rows on the sides; holes in the dividers go right through.
   - **Fixed** shelves are joined like the bottom.
 
+**Fronts** (full overlay, plain slabs, no hardware yet), chosen bay by bay:
+- **Open**, **Doors** (1 or 2; auto gives 2 when the bay is wider than about 24"/620 mm), **Drawers** (1 to 8, equal fronts), or **Drawer + doors** (a top drawer, 6"/150 mm front, over doors).
+- **Drawer across the top** (any layout): one drawer the full width of the cabinet, on a fixed drawer shelf; the dividers stop at the shelf and each bay's fronts go under it.
+- In the panel, a drawing of the cabinet's front shows the layout as you change it: click a bay to set its fronts.
+- Fronts cover the cabinet with a reveal between them (1/8" or 3 mm) and half a reveal at the cabinet's edges, so cabinets side by side show a full reveal. Over a divider, the fronts of the two bays meet at its centre.
+
+**Drawer boxes** for side-mount slides: sides, front and back of 1/2" (12 mm) stock with a 1/4" (6 mm) bottom in a groove 1/4" up. Each box is 1/2" (12.5 mm) narrower than its bay on each side for the slides, 1" (24 mm) shorter than its front's opening, and as deep as the longest standard slide that fits (2" steps to 28", or 50 mm steps to 650 mm). Each drawer box shows as one body; the cut list gives its parts. Shelves are left out of drawer bays, and kept under the drawer in drawer + doors bays.
+
 **Joints:**
 - **Butt:** boards meet flat.
 - **Dado:** the bottom, top, rails, fixed shelves and dividers sit in dados, and the back sits in rabbets. The dado depth can be set.
@@ -59,13 +67,28 @@ The cabinet frame:
 
 PhysCAD scripts can't import, so `node tools/bundle.js` writes `build-cabinet.js`, `main.js` and `panel.js` with the core in each. Run it after every edit, then:
 
-    node test/test.js        # 144 setting combinations: no boards overlap, sizes, ids
+    node test/test.js        # everything below (it runs the panel test too)
     node tools/package.js    # dist/woodwork-<version>.physcadplugin
+
+What `test/test.js` checks:
+- **864 setting combinations** (units, joints, back, top, shelves, dividers, fronts, drawer across): no two boards overlap (sampled, with dados, rabbets and pin holes cut away); the boards fill the cabinet's size exactly; body ids are unique and drawer boxes are one body each.
+- **Layout rules** on every combination: fronts stay inside the cabinet's outline with a full reveal between any two; every drawer front has a box of 5 parts inside the carcass, on a standard slide length that fits; with a drawer across, its shelf is centred under its front and nothing of the bays reaches above it.
+- **Exact sizes**, worked out by hand: a 24" drawer-over-doors base, a 36" base with a drawer across (butt and dado) and a 600 mm drawer bank; plus cut-list rows and sheets.
+- **Refusals:** layouts that can't be made (too narrow, too many dividers, shelves or drawers, too shallow for slides, too short for a drawer across) give a message.
+- **The panel** (`test/panel.test.js`, on a stand-in page): the front view draws the bays and fronts; clicking a bay picks it and shows its settings; each bay keeps its own fronts; open bays show their shelves; bays can still be picked when the layout doesn't fit; "Same for every bay"; fewer dividers.
+
+**Check by hand in PhysCAD** before a release (the tests can't reach PhysCAD):
+1. Add a cabinet from the toolbar: it gets its own component and a "Cabinet N" name; the panel's front view matches the model.
+2. Double-click its tile: click bays in the front view, change fronts; the model previews; **Apply** keeps it, Undo takes it back in one step.
+3. Rename it in the panel: the tile, the component and the component's tile follow.
+4. Change dividers or shelves: the new boards land in the cabinet's component.
+5. **Cut list**: the saved CSV opens and its sizes match the model (measure a door and a drawer box).
+6. With "Offer its commands to the AI" on, ask for a cabinet: it arrives through **Add cabinet**.
 
 To load from the folder, use PhysCAD Preferences > Plugins > Developer > Load from folder… It reloads when files change.
 
 ## Planned
 
-- Doors and drawers (overlay or inset fronts, reveals, drawer boxes)
+- Inset and half-overlay fronts, hinge boring and pulls, undermount slides
 - Edge banding in the cut list
 - A sheet layout

@@ -1,9 +1,9 @@
 {
   "id": "com.tredway.woodwork",
   "name": "Woodwork",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": "Clint Tredway",
-  "description": "Cabinet carcasses (sides, bottom, top, back, toe kick, dividers, fixed or pin shelves) as editable timeline features, with butt or dado joints, inch or metric stock, and a CSV cut list.",
+  "description": "Cabinet carcasses (sides, bottom, top, back, toe kick, dividers, fixed or pin shelves) with full-overlay doors and drawers, as editable timeline features, with butt or dado joints, inch or metric stock, and a CSV cut list.",
   "apiVersion": 1,
   "main": "main.js",
   "icon": "icon.svg",

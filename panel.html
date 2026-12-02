@@ -5,6 +5,18 @@
   h4 { margin: 10px 12px 2px; font-weight: 600; opacity: .75; }
   #name { width: 100%; box-sizing: border-box; font: inherit; }
   #err { color: #d9534f; margin: 4px 12px; min-height: 1em; }
+  #elev { margin: 4px 12px 2px; }
+  #elev svg { width: 100%; max-height: 240px; display: block; overflow: visible; }
+  #elev .carcass { fill: currentColor; fill-opacity: .06; stroke: currentColor; stroke-opacity: .45; }
+  #elev .board { fill: currentColor; fill-opacity: .22; stroke: none; }
+  #elev .front { fill: currentColor; fill-opacity: .16; stroke: currentColor; stroke-opacity: .75; }
+  #elev .pull { stroke: currentColor; stroke-opacity: .8; stroke-linecap: round; stroke-width: 2.5; }
+  #elev rect, #elev line { vector-effect: non-scaling-stroke; }
+  #elev .hit { fill: transparent; stroke: none; cursor: pointer; }
+  #elev .hit:hover { fill: #3b82f6; fill-opacity: .12; }
+  #elev .hit.sel { fill: #3b82f6; fill-opacity: .22; stroke: #3b82f6; stroke-width: 2; }
+  #elev text { fill: currentColor; fill-opacity: .8; text-anchor: middle; pointer-events: none; font-weight: 600; }
+  #bayLabel { margin: 0 12px 4px; }
 </style></head>
 <body>
   <p class="hint note" id="mode">New cabinet: set it up, then Add.</p>
@@ -28,6 +40,20 @@
   <pc-row label="Shelves per bay" data-tx="Shelves per bay"><pc-number id="shelves" kind="number" min="0" max="20" step="1"></pc-number></pc-row>
   <pc-row label="Shelves" data-tx="Shelves" id="rowShelfType"><pc-segmented id="shelfType"><button value="adjustable" data-tx="Adjustable">Adjustable</button><button value="fixed" data-tx="Fixed">Fixed</button></pc-segmented></pc-row>
   <pc-row label="Pin holes" data-tx="Pin holes" id="rowPins"><pc-segmented id="shelfPins"><button value="true" data-tx="Yes">Yes</button><button value="false" data-tx="No">No</button></pc-segmented></pc-row>
+  <h4 data-tx="Fronts">Fronts</h4>
+  <pc-row label="Drawer across top" data-tx="Drawer across top"><pc-segmented id="topDrawerAcross"><button value="true" data-tx="Yes">Yes</button><button value="false" data-tx="No">No</button></pc-segmented></pc-row>
+  <div id="elev" title="Click a bay to set its fronts"></div>
+  <p class="hint note" id="bayLabel"></p>
+  <pc-row label="Front" data-tx="Front"><pc-segmented id="frontType"><button value="none" data-tx="Open">Open</button><button value="doors" data-tx="Doors">Doors</button><button value="drawers" data-tx="Drawers">Drawers</button><button value="drawerDoors" data-tx="Drawer + doors">Drawer + doors</button></pc-segmented></pc-row>
+  <pc-row label="Doors" data-tx="Doors" id="rowDoors"><pc-segmented id="doors"><button value="0" data-tx="Auto">Auto</button><button value="1">1</button><button value="2">2</button></pc-segmented></pc-row>
+  <pc-row label="Drawers" data-tx="Drawers" id="rowDrawers"><pc-number id="drawers" kind="number" min="1" max="8" step="1"></pc-number></pc-row>
+  <pc-row label=" " id="rowAllBays"><button id="allBays" data-tx="Same for every bay">Same for every bay</button></pc-row>
+  <pc-row label="Top drawer" data-tx="Top drawer" id="rowTopDrawer"><pc-number id="topDrawerHeight" kind="length" min="60"></pc-number></pc-row>
+  <pc-row label="Reveal" data-tx="Reveal" id="rowReveal"><pc-number id="reveal" kind="length" min="0" step="0.5"></pc-number></pc-row>
+  <pc-row label="Front board" data-tx="Front board" id="rowFrontT"><pc-number id="frontThickness" kind="length" min="3"></pc-number></pc-row>
+  <h4 data-tx="Drawer boxes" id="hDrawers">Drawer boxes</h4>
+  <pc-row label="Box sides" data-tx="Box sides" id="rowBoxT"><pc-number id="boxThickness" kind="length" min="5"></pc-number></pc-row>
+  <pc-row label="Slide gap" data-tx="Slide gap" id="rowSlide"><pc-number id="slideClearance" kind="length" min="0"></pc-number></pc-row>
   <h4 data-tx="Placement">Placement</h4>
   <pc-row label="X"><pc-number id="x" kind="length"></pc-number></pc-row>
   <pc-row label="Y"><pc-number id="y" kind="length"></pc-number></pc-row>

@@ -27,6 +27,19 @@ const PARAMS_SCHEMA = {
     shelfPins: { type: "boolean" },
     x: { type: "number" }, y: { type: "number" }, z: { type: "number" },
     rotation: { type: "number", description: "Degrees about Z" },
+    fronts: {
+      type: "array", description: "Full-overlay fronts, one entry per bay (left to right; bays = dividers + 1). New cabinets default to doors.",
+      items: { type: "object", properties: {
+        type: { type: "string", enum: ["none", "doors", "drawers", "drawerDoors"], description: "drawerDoors: one drawer over doors" },
+        doors: { type: "integer", enum: [0, 1, 2], description: "0: auto (2 when the bay is wider than 620 mm)" },
+        drawers: { type: "integer", minimum: 1, maximum: 8, description: "Equal drawers (type drawers)" } } },
+    },
+    topDrawerAcross: { type: "boolean", description: "One drawer across the top of every bay (topDrawerHeight tall), on a fixed drawer shelf; the bays' fronts go under it" },
+    reveal: { type: "number", description: "Gap between fronts" },
+    frontThickness: { type: "number" },
+    topDrawerHeight: { type: "number", description: "Front height of the drawer in drawerDoors bays" },
+    boxThickness: { type: "number", description: "Drawer box side, front and back thickness" },
+    slideClearance: { type: "number", description: "Each side of a drawer box, for its slide" },
   },
 };
 
@@ -62,13 +75,21 @@ async function wwNewComponent(name, parent) {
 
 /** Add a cabinet in a new component of its own. Returns { id, name, component }. */
 async function wwAddCabinet(params, name, own = true) {
+  params = Object.assign({}, params || {});
+  if (params.fronts === undefined) params.fronts = [{ type: "doors" }]; // doors unless told otherwise
   const p = await wwFill(params);
   const doc = await wwDoc();
   const active = doc.activeComponent || "root";
+  // a new cabinet's component goes in the active one, unless that belongs to a cabinet: then beside it
+  let parent = active;
+  if (doc.timeline.some((x) => x.type === "plugin" && x.kind === "cabinet" && x.component === active)) {
+    const c = doc.components.find((x) => x.id === active);
+    parent = (c && c.parent) || "root";
+  }
   name = wwFreeName(doc, name);
   let comp = active;
   if (own) {
-    comp = await wwNewComponent(name, active);
+    comp = await wwNewComponent(name, parent);
     await physcad.commands.run("component.activate", { id: comp });
   }
   let id;

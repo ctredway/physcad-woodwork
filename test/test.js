@@ -2,6 +2,7 @@
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const ctx = {}; vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "build-cabinet.js"), "utf8") + ";this.build=build;this.wwParts=wwParts;this.wwNormalize=wwNormalize;this.wwCutList=wwCutList;this.wwCutListCsv=wwCutListCsv;this.wwFormat=wwFormat;", ctx);
+const r0 = (c) => ctx.build(c, {}).bodies;
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log("FAIL", m); } };
 
 const inside = (q, x, y, z) => {
@@ -28,10 +29,61 @@ function overlaps(parts) {
   return bad;
 }
 
+// rules every layout must keep; returns what broke
+function layoutRules(p, parts) {
+  const bad = [], e = 1e-6, W = p.width, H = p.height, T = p.thickness, r = p.reveal;
+  const zb = p.toeKickHeight, zi0 = zb + T, zi1 = p.top === "none" ? H : H - T, Dc = p.back === "none" ? p.depth : p.depth - p.backThickness;
+  const fronts = parts.filter((q) => q.role === "door" || q.role === "drawerFront");
+  for (const q of fronts) { // inside the cabinet's outline less half a reveal all round, and on its face
+    const b = q.box;
+    if (b[0] < r / 2 - e || b[3] > W - r / 2 + e || b[2] < zb + r / 2 - e || b[5] > H - r / 2 + e) bad.push(q.key + " outside the front outline");
+    if (Math.abs(b[1] + p.frontThickness) > e || Math.abs(b[4]) > e) bad.push(q.key + " not on the cabinet's face");
+  }
+  for (let i = 0; i < fronts.length; i++) for (let j = i + 1; j < fronts.length; j++) { // a full reveal between any two fronts
+    const a = fronts[i].box, b = fronts[j].box;
+    const gx = Math.max(a[0] - b[3], b[0] - a[3]), gz = Math.max(a[2] - b[5], b[2] - a[5]);
+    if (Math.max(gx, gz) < r - e) bad.push(fronts[i].key + " and " + fronts[j].key + " closer than the reveal");
+  }
+  const groups = new Map();
+  for (const q of parts) if (q.group) { if (!groups.has(q.group)) groups.set(q.group, []); groups.get(q.group).push(q); }
+  for (const [g, qs] of groups) {
+    const lo = [0, 1, 2].map((k) => Math.min(...qs.map((q) => q.box[k]))), hi = [0, 1, 2].map((k) => Math.max(...qs.map((q) => q.box[k + 3])));
+    if (qs.length !== 5) bad.push(g + " has " + qs.length + " parts");
+    if (!parts.some((q) => q.key === "drawer_front_" + g.slice(7))) bad.push(g + " has no front");
+    if (lo[0] < T - e || hi[0] > W - T + e || lo[2] < zi0 - e || hi[2] > zi1 + e) bad.push(g + " outside the carcass");
+    if (!p.slides.some((L) => Math.abs(hi[1] - lo[1] - L) < e) || hi[1] > Dc + e) bad.push(g + " is not a slide length that fits");
+    if (hi[2] - lo[2] < 50 - e) bad.push(g + " shorter than 50 mm");
+  }
+  for (const q of parts) if (q.role === "drawerFront" && !groups.has("drawer_" + q.key.slice(13))) bad.push(q.key + " has no box");
+  // a drawer across the top: one shelf, centred on the reveal under its front; the bays' boards and fronts stay under it
+  const sh = parts.filter((q) => q.key === "drawer_shelf");
+  if (p.topDrawerAcross) {
+    const tf = parts.find((q) => q.key === "drawer_front_top");
+    if (sh.length !== 1 || !tf) bad.push("drawer across: missing its shelf or front");
+    else {
+      const zc = (sh[0].box[2] + sh[0].box[5]) / 2, under = sh[0].box[2];
+      if (Math.abs(zc - (tf.box[2] - r / 2)) > e) bad.push("drawer shelf not centred under the top drawer's front");
+      for (const q of parts) {
+        const intoShelf = q.role === "divider" && p.joinery === "dado" ? p.dadoDepth : 0;
+        if ((q.role === "divider" || q.role === "shelf") && q.box[5] > under + intoShelf + e) bad.push(q.key + " above the drawer shelf");
+        if ((q.role === "door" || q.role === "drawerFront") && q.key !== "drawer_front_top" && q.box[5] > zc - r / 2 + e) bad.push(q.key + " reaches above the drawer shelf");
+        if (q.group && q.group !== "drawer_top" && q.box[5] > under + e) bad.push(q.key + " above the drawer shelf");
+      }
+    }
+  } else if (sh.length) bad.push("drawer shelf without a drawer across");
+  return bad;
+}
+
+const FRONT_SETS = [
+  [],
+  [{ type: "doors" }, { type: "drawers", drawers: 4 }, { type: "drawerDoors" }],
+  [{ type: "drawerDoors", doors: 2 }, { type: "doors", doors: 1 }, { type: "drawers", drawers: 2 }],
+];
 const cases = [];
 for (const system of ["imperial", "metric"]) for (const joinery of ["butt", "dado"]) for (const back of ["inset", "overlay", "none"])
   for (const top of ["full", "rails", "none"]) for (const shelfType of ["adjustable", "fixed"]) for (const dividers of [0, 2])
-    cases.push({ system, joinery, back, top, shelfType, dividers, shelves: 2, toeKickHeight: dividers ? 0 : undefined });
+    for (const fronts of FRONT_SETS) for (const topDrawerAcross of [false, true]) cases.push({ system, joinery, back, top, shelfType, dividers, shelves: 2, toeKickHeight: dividers ? 0 : undefined,
+      fronts: fronts.slice(0, dividers + 1), topDrawerAcross });
 for (const c of cases) {
   const name = JSON.stringify(c);
   let parts; try { parts = ctx.wwParts(ctx.wwNormalize(c)); } catch (e) { ok(false, name + " threw " + e.message); continue; }
@@ -39,10 +91,13 @@ for (const c of cases) {
   const p = ctx.wwNormalize(c);
   // bounding box = the cabinet's size
   const lo = [0, 1, 2].map((k) => Math.min(...parts.map((q) => q.box[k]))), hi = [0, 1, 2].map((k) => Math.max(...parts.map((q) => q.box[k + 3])));
-  ok(Math.abs(lo[0]) < 1e-6 && Math.abs(hi[0] - p.width) < 1e-6 && Math.abs(lo[2]) < 1e-6 && Math.abs(hi[2] - p.height) < 1e-6 && Math.abs(hi[1] - p.depth) < 1e-6, name + " bbox " + lo + " " + hi);
+  const hasFronts = p.topDrawerAcross || p.fronts.some((f) => f.type !== "none"), yMin = hasFronts ? -p.frontThickness : 0;
+  ok(Math.abs(lo[0]) < 1e-6 && Math.abs(hi[0] - p.width) < 1e-6 && Math.abs(lo[2]) < 1e-6 && Math.abs(hi[2] - p.height) < 1e-6 && Math.abs(hi[1] - p.depth) < 1e-6 && Math.abs(lo[1] - yMin) < 1e-6, name + " bbox " + lo + " " + hi);
+  ok(new Set(r0(c).map((b) => b.id)).size === r0(c).length, name + " unique body ids");
   const r = ctx.build(c, {});
-  ok(r.bodies.length === parts.length && new Set(r.bodies.map((b) => b.id)).size === parts.length, name + " body ids");
+  ok(r.bodies.length === parts.filter((q) => !q.group).length + new Set(parts.filter((q) => q.group).map((q) => q.group)).size, name + " body count");
   ok(JSON.stringify(r).length < 2e6, name + " size");
+  for (const m of layoutRules(p, parts)) ok(false, name + " " + m);
 }
 // numbers a cabinet maker would check: 24" x 34-1/2" x 24" base, butt, 3/4"
 {
@@ -61,5 +116,82 @@ for (const c of cases) {
 }
 for (const [bad, msg] of [[{ width: 30 }, "narrow"], [{ dividers: 20, width: 400 }, "dividers"], [{ shelves: 20, height: 300 }, "shelves"]])
   { let t = null; try { ctx.wwParts(ctx.wwNormalize(bad)); } catch (e) { t = e.message; } ok(t, msg + " should be refused"); }
+{ // a base with a drawer over doors, and a drawer bank, imperial
+  const show = (c) => { const parts = ctx.wwParts(ctx.wwNormalize(c)); console.log(c.name); for (const q of parts) if (/door|drawer|shelf/i.test(q.role)) { const b = q.box; console.log("  " + q.name.padEnd(22), [b[3]-b[0], b[4]-b[1], b[5]-b[2]].map((v) => ctx.wwFormat(v, "imperial")).join(" x ")); } };
+  show({ name: "24in base, drawer over doors", system: "imperial", fronts: [{ type: "drawerDoors" }] });
+  show({ name: "36in base, drawer across, doors | drawers", system: "imperial", width: 914.4, dividers: 1, topDrawerAcross: true, fronts: [{ type: "doors" }, { type: "drawers", drawers: 3 }] });
+  show({ name: "18in drawer bank, 4 drawers", system: "imperial", width: 457.2, fronts: [{ type: "drawers", drawers: 4 }] });
+}
+// exact sizes, checked by hand (see the comments), so a change that moves them fails
+{
+  const sizes = (c, sys) => {
+    const parts = ctx.wwParts(ctx.wwNormalize(c)), g = new Map();
+    for (const q of parts) { const k = q.group || q.key, b = g.get(k); g.set(k, b ? [0, 1, 2].map((i) => Math.min(b[i], q.box[i])).concat([3, 4, 5].map((i) => Math.max(b[i], q.box[i]))) : q.box.slice()); }
+    const out = {};
+    for (const [k, b] of g) out[k] = [b[3] - b[0], b[4] - b[1], b[5] - b[2]].map((v) => ctx.wwFormat(v, sys)).join(" x ") + " @z " + ctx.wwFormat(b[2], sys);
+    return out;
+  };
+  const expect = (label, c, sys, want) => {
+    const got = sizes(c, sys);
+    for (const k in want) ok(got[k] === want[k], label + ": " + k + " is " + got[k] + ", expected " + want[k]);
+  };
+  // 24" base, drawer over doors. Fronts 24 - 1/8 wide; the drawer 6"; the doors from 4 1/16" up to the drawer's reveal.
+  // Box: 1/2" above its front's bottom, to 1/2" under the top (33 3/4"), floored to 1/16 = 4 5/16"; 24 - 2(3/4 + 1/2) wide; 22" slides.
+  expect("24in drawer + doors", { system: "imperial", fronts: [{ type: "drawerDoors" }] }, "imperial", {
+    drawer_front_1_1: '23 7/8" x 3/4" x 6" @z 28 7/16"',
+    door_1_1: '23 7/8" x 3/4" x 24 1/4" @z 4 1/16"',
+    drawer_1_1: '21 1/2" x 22" x 4 5/16" @z 28 15/16"',
+    shelf_1_1: '22 7/16" x 23 1/2" x 3/4" @z 16 7/32"', // halfway between the floor and 1/2" under the box
+  });
+  // 36", one divider, drawer across, doors | 3 drawers. The shelf is centred at 34 7/16 - 6 - 1/16 = 28 3/8; the bays' fronts
+  // reach 28 5/16; drawers (28 5/16 - 4 1/16 - 2 x 1/8) / 3 = 8"; the divider stops under the shelf.
+  const B = { system: "imperial", width: 914.4, dividers: 1, topDrawerAcross: true, fronts: [{ type: "doors" }, { type: "drawers", drawers: 3 }] };
+  expect("36in drawer across, butt", B, "imperial", {
+    drawer_shelf: '34 1/2" x 23 3/4" x 3/4" @z 28"',
+    div_1: '3/4" x 23 3/4" x 23 1/4" @z 4 3/4"',
+    drawer_front_top: '35 7/8" x 3/4" x 6" @z 28 7/16"',
+    drawer_top: '33 1/2" x 22" x 4" @z 29 1/4"',
+    door_1_1: '17 7/8" x 3/4" x 24 1/4" @z 4 1/16"',
+    drawer_front_2_1: '17 7/8" x 3/4" x 8" @z 20 5/16"',
+    drawer_front_2_3: '17 7/8" x 3/4" x 8" @z 4 1/16"',
+    drawer_2_1: '15 7/8" x 22" x 6 11/16" @z 20 13/16"', // its opening ends at the drawer shelf
+    drawer_2_2: '15 7/8" x 22" x 7" @z 12 11/16"',
+    drawer_2_3: '15 7/8" x 22" x 6 5/16" @z 5 1/4"',      // its opening starts at the floor
+    shelf_1_1: '16 13/16" x 23 1/2" x 3/4" @z 16"',
+  });
+  // with dados the shelf goes 1/4" into each side, and the divider 1/4" into the shelf and the bottom
+  expect("36in drawer across, dado", Object.assign({}, B, { joinery: "dado" }), "imperial", {
+    drawer_shelf: '35" x 23 3/4" x 3/4" @z 28"',
+    div_1: '3/4" x 23 3/4" x 23 3/4" @z 4 1/2"',
+  });
+  // 600 mm metric drawer bank: fronts (868.5 - 101.5 - 3 x 3) / 4 = 189.5; boxes 600 - 2(18 + 12.5) = 539 wide on 550 slides
+  expect("600 mm 4 drawers", { system: "metric", fronts: [{ type: "drawers", drawers: 4 }] }, "metric", {
+    drawer_front_1_1: "597 mm x 18 mm x 189.5 mm @z 679 mm",
+    drawer_front_1_4: "597 mm x 18 mm x 189.5 mm @z 101.5 mm",
+    drawer_1_1: "539 mm x 550 mm x 149 mm @z 691 mm",
+    drawer_1_2: "539 mm x 550 mm x 165 mm @z 498.5 mm",
+  });
+  // the cut list: equal drawer fronts share a row; the wide drawer's parts get rows of their own
+  const cl = ctx.wwCutList([{ name: "B", params: ctx.wwNormalize(B) }], "imperial");
+  const row = (part) => cl.rows.filter((x) => x.part === part);
+  ok(row("Drawer front").length === 1 && row("Drawer front")[0].qty === 3, "cut list: 3 equal drawer fronts in one row");
+  ok(row("Drawer front (top)").length === 1 && row("Drawer front (top)")[0].material === "Fronts", "cut list: the wide drawer's front");
+  ok(row("Drawer shelf").length === 1 && row("Drawer shelf")[0].material === "Carcass", "cut list: the drawer shelf");
+  ok(row("Drawer bottom").reduce((a, x) => a + x.qty, 0) === 3 && row("Drawer bottom (top)").length === 1, "cut list: drawer bottoms");
+  ok(cl.sheets.some((s) => /Fronts/.test(s.stock)) && cl.sheets.some((s) => /Drawer box/.test(s.stock)), "cut list: front and drawer-box sheets");
+}
+// layouts that can't be made are refused with a message
+for (const [bad, msg] of [
+  [{ fronts: [{ type: "drawers", drawers: 8 }], height: 500 }, "too many drawers"],
+  [{ depth: 200, fronts: [{ type: "drawers" }] }, "too shallow for slides"],
+  [{ topDrawerAcross: true, height: 250, toeKickHeight: 0 }, "too short for a drawer across"],
+  [{ width: 150, dividers: 1, fronts: [{ type: "drawers" }, { type: "drawers" }] }, "bay too narrow for a drawer box"],
+]) { let t = null; try { ctx.wwParts(ctx.wwNormalize(bad)); } catch (e) { t = e.message; } ok(t, msg + " should be refused"); }
+// the panel, on a stand-in page
+{
+  const res = require("child_process").spawnSync(process.execPath, [path.join(__dirname, "panel.test.js")], { encoding: "utf8" });
+  process.stdout.write(res.stdout + res.stderr);
+  ok(res.status === 0, "panel tests");
+}
 console.log(cases.length, "cases,", fails ? fails + " FAILED" : "all passed");
 process.exit(fails ? 1 : 0);
