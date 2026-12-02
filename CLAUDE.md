@@ -64,4 +64,4 @@ A PhysCAD plugin (id `com.tredway.woodwork`, apiVersion 1) that adds a **cabinet
 
 ## Ideas not started
 
-From the README's Planned list: undermount slides; knobs and other pulls; face frames.
+See TODO.md (the full list, on hold for Discord feedback after 0.7.0).
