@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+<head><style>
+  .hint { margin: 2px 12px 6px; }
+  h4 { margin: 10px 12px 2px; font-weight: 600; opacity: .75; }
+  #name { width: 100%; box-sizing: border-box; font: inherit; }
+  #err { color: #d9534f; margin: 4px 12px; min-height: 1em; }
+</style></head>
+<body>
+  <p class="hint note" id="mode">New cabinet: set it up, then Add.</p>
+  <pc-row label="Name" data-tx="Name"><input id="name" type="text" spellcheck="false" placeholder="Cabinet"></pc-row>
+  <pc-row label="Stock" data-tx="Stock"><pc-segmented id="system"><button value="imperial">3/4 in</button><button value="metric">18 mm</button></pc-segmented></pc-row>
+  <h4 data-tx="Size">Size</h4>
+  <pc-row label="Width" data-tx="Width"><pc-number id="width" kind="length" min="50"></pc-number></pc-row>
+  <pc-row label="Height" data-tx="Height"><pc-number id="height" kind="length" min="50"></pc-number></pc-row>
+  <pc-row label="Depth" data-tx="Depth"><pc-number id="depth" kind="length" min="50"></pc-number></pc-row>
+  <pc-row label="Board" data-tx="Board"><pc-number id="thickness" kind="length" min="3"></pc-number></pc-row>
+  <h4 data-tx="Construction">Construction</h4>
+  <pc-row label="Joints" data-tx="Joints"><pc-segmented id="joinery"><button value="butt" data-tx="Butt">Butt</button><button value="dado" data-tx="Dado">Dado</button></pc-segmented></pc-row>
+  <pc-row label="Dado depth" data-tx="Dado depth" id="rowDado"><pc-number id="dadoDepth" kind="length" min="1"></pc-number></pc-row>
+  <pc-row label="Top" data-tx="Top"><pc-segmented id="top"><button value="full" data-tx="Panel">Panel</button><button value="rails" data-tx="Rails">Rails</button><button value="none" data-tx="Open">Open</button></pc-segmented></pc-row>
+  <pc-row label="Back" data-tx="Back"><pc-segmented id="back"><button value="inset" data-tx="Inset">Inset</button><button value="overlay" data-tx="Overlay">Overlay</button><button value="none" data-tx="None">None</button></pc-segmented></pc-row>
+  <pc-row label="Back board" data-tx="Back board" id="rowBack"><pc-number id="backThickness" kind="length" min="2"></pc-number></pc-row>
+  <pc-row label="Toe kick height" data-tx="Toe kick height"><pc-number id="toeKickHeight" kind="length" min="0"></pc-number></pc-row>
+  <pc-row label="Toe kick setback" data-tx="Toe kick setback" id="rowKick"><pc-number id="toeKickSetback" kind="length" min="0"></pc-number></pc-row>
+  <h4 data-tx="Inside">Inside</h4>
+  <pc-row label="Dividers" data-tx="Dividers"><pc-number id="dividers" kind="number" min="0" max="20" step="1"></pc-number></pc-row>
+  <pc-row label="Shelves per bay" data-tx="Shelves per bay"><pc-number id="shelves" kind="number" min="0" max="20" step="1"></pc-number></pc-row>
+  <pc-row label="Shelves" data-tx="Shelves" id="rowShelfType"><pc-segmented id="shelfType"><button value="adjustable" data-tx="Adjustable">Adjustable</button><button value="fixed" data-tx="Fixed">Fixed</button></pc-segmented></pc-row>
+  <pc-row label="Pin holes" data-tx="Pin holes" id="rowPins"><pc-segmented id="shelfPins"><button value="true" data-tx="Yes">Yes</button><button value="false" data-tx="No">No</button></pc-segmented></pc-row>
+  <h4 data-tx="Placement">Placement</h4>
+  <pc-row label="X"><pc-number id="x" kind="length"></pc-number></pc-row>
+  <pc-row label="Y"><pc-number id="y" kind="length"></pc-number></pc-row>
+  <pc-row label="Z"><pc-number id="z" kind="length"></pc-number></pc-row>
+  <pc-row label="Rotation" data-tx="Rotation"><pc-number id="rotation" kind="angle"></pc-number></pc-row>
+  <div id="err"></div>
+  <div class="actions">
+    <button id="cutlist" data-tx="Cut list">Cut list</button>
+    <button class="primary" id="apply">Add</button>
+  </div>
+  <script src="panel.js"></script>
+</body>
+</html>
