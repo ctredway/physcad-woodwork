@@ -54,7 +54,7 @@ A PhysCAD plugin (id `com.tredway.woodwork`, apiVersion 1) that adds a **cabinet
 
 - **2026-12-02, 0.4.0** (released): batch DXF export for CNC (`exportDxf`, panel button), chosen by Clint: CNC router layers with depths, one file per board, all sheet goods, grouped by material and thickness. PhysCAD doesn't let plugins create subfolders (tried 2026-12-02), so all files go in the picked folder with the material first in each name. Checked in PhysCAD: Kitchen base wrote 32 files, byte-identical to `wwDxfFiles`.
 
-- **2026-12-02, 0.5.0** (not released yet): hinges and pulls (above). Tests: hardware variant of every case (1728), rules for hinge counts, cup and plate positions on the pin line, pull spacing and edges, no overlapping holes, hardware bodies clear of the carcass; exact hand-checked Kitchen base values; refusals; panel test for the Hardware switch, pull centres and hinge side; mutation-checked. Checked in PhysCAD: Kitchen base with hardware, door volume and a plate hole match by hand.
+- **2026-12-02, 0.5.0** (`56f546d`, released): hinges and pulls (above). Tests: hardware variant of every case (1728), rules for hinge counts, cup and plate positions on the pin line, pull spacing and edges, no overlapping holes, hardware bodies clear of the carcass; exact hand-checked Kitchen base values; refusals; panel test for the Hardware switch, pull centres and hinge side; mutation-checked. Checked in PhysCAD: Kitchen base with hardware, door volume and a plate hole match by hand.
 
 ## Ideas not started
 
