@@ -60,7 +60,7 @@ A PhysCAD plugin (id `com.tredway.woodwork`, apiVersion 1) that adds a **cabinet
 
 - **2026-12-02, 0.6.0** (released): inset and half-overlay fronts (`frontStyle`). Tests: every case in all three styles (5184), style-aware outline/reveal rules, hand-checked sizes, 9 mutants caught; the panel test caught inset hinges missing from the front view.
 
-- **2026-12-02** (not released): side-mount slides in the hardware list, with install notes on box sides and walls; Slide height in the panel. Tests: slide rules on every case, hand-checked notes for Kitchen base, refusal, 6 mutants caught.
+- **2026-12-02, 0.7.0** (released): side-mount slides in the hardware list, with install notes on box sides and walls; Slide height in the panel. Tests: slide rules on every case, hand-checked notes for Kitchen base, refusal, 6 mutants caught.
 
 ## Ideas not started
 
