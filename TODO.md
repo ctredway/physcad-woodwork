@@ -11,7 +11,7 @@ Future work for the Woodwork plugin. On hold until there's feedback from the Phy
 - [ ] **Edge banding:** say which edges are banded and how thick the banding is. Cut sizes come down by that much, and the cut list shows the banded edges.
 - [ ] **Assembly holes** for butt joints: dowel, Confirmat or pocket-screw holes in the DXFs and the 3D model.
 - [ ] **Slide screw holes:** pilot holes for the slides' cabinet members, on the 32 mm line.
-- [ ] **Nesting:** lay the rectangular parts out on sheets, with grain direction and a kerf, and write one DXF per sheet. That would replace the rough sheet estimate. (PhysCAD has no nesting of its own.)
+- [ ] **Nesting:** lay the rectangular parts out on sheets, with grain direction and a kerf, and write one DXF per sheet. That would replace the rough sheet estimate. (PhysCAD has no nesting of its own.) Let the piece size on the machine differ from the sheet size: Clint's Shapeoko 5 Pro 4×4 takes 4×4 pieces, so full sheets get broken down first.
 - [ ] **Part labels:** a label or ID on each part, matching the cut list, for sorting parts after cutting.
 - [ ] **Cut list as a PDF or sheet,** besides the CSV.
 
