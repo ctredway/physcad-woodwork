@@ -58,6 +58,18 @@ setTimeout(() => {
   ok(els.rowHinge.hidden && circles().length === 4, "two doors: hinges on both outer edges, no hinge-side row");
   setSeg("doors", "0");
 
+  // front style: inset doors sit inside the carcass, half overlay leaves half of each side showing
+  const doorX = () => Number(ofClass("front")[0].attrs.x);
+  ok(Math.abs(doorX() - 1.5875) < 1e-6, "full overlay door at 1/16\"");
+  setSeg("frontStyle", "half");
+  ok(ctx.read().frontStyle === "half" && Math.abs(doorX() - 11.1125) < 1e-6, "half overlay door at 7/16\"");
+  setSeg("frontStyle", "inset");
+  ok(Math.abs(doorX() - 22.225) < 1e-6 && circles().length === 2, "inset door at 7/8\", hinges drawn: " + doorX() + " " + circles().length + " " + els.err.textContent);
+  setSeg("frontStyle", "full");
+  setSeg("frontType", "none");
+  ok(els.rowStyle.hidden, "no style row without fronts");
+  setSeg("frontType", "doors");
+
   // three bays: bay 1 picked, each a door
   setNum("dividers", 2); setNum("width", 1371.6);
   ok(hits().length === 3 && selected() === 0, "three bays, the first picked");

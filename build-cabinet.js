@@ -39,6 +39,7 @@ const WW_COMMON = {
   shelfType: "adjustable", // adjustable (loose, on pins) | fixed (joined like the bottom)
   shelfPins: true,
   pinDiameter: 5, pinDepth: 10, pinSpacing: 32, pinInset: 37, pinMargin: 64,
+  frontStyle: "full",     // full overlay | half (covers half the sides; bays still meet at a divider's centre) | inset (in the openings, flush with the front)
   topDrawerAcross: false, // one drawer across the top of every bay, on a fixed drawer shelf; the bays' fronts go under it
   fronts: [],            // one per bay: { type: none | doors | drawers | drawerDoors, doors: 0 (auto) | 1 | 2, drawers: 1..8, hinge: auto | left | right }
   // hinges and pulls (new cabinets have them; older ones keep none until asked). Euro cup hinges: 35 mm cup 13 deep,
@@ -52,7 +53,7 @@ const WW_FRONT_TYPES = ["none", "doors", "drawers", "drawerDoors"];
 const WW_TWO_DOORS_OVER = 620; // a bay's fronts wider than this get two doors (auto)
 
 const WW_CHOICES = { system: ["imperial", "metric"], back: ["inset", "overlay", "none"], joinery: ["butt", "dado"],
-  top: ["full", "rails", "none"], shelfType: ["adjustable", "fixed"] };
+  top: ["full", "rails", "none"], shelfType: ["adjustable", "fixed"], frontStyle: ["full", "half", "inset"] };
 
 /** Fill in defaults for the unit system, coerce types and clamp counts. */
 function wwNormalize(p) {
@@ -177,12 +178,19 @@ function wwParts(p) {
   }
   const bottomPart = parts.find((q) => q.key === "bottom");
   const r = p.reveal, FT = p.frontThickness;
-  const fz0 = zb + r / 2, fz1 = H - r / 2;            // fronts' outer edges, bottom and top
-  // a drawer across every bay: a fixed drawer shelf under it (centred on the reveal), and the bays below that
+  // front style: overlay fronts sit on the cabinet's face (y -FT..0), half a reveal in from its outline (full) or
+  // half a side in (half); inset fronts sit in the openings, flush with the front (y 0..FT), a reveal all round
+  const inset = p.frontStyle === "inset", fy0 = inset ? 0 : -FT, yIn = inset ? FT : 0;
+  const styleNote = { full: "full overlay", half: "half overlay", inset: "inset" }[p.frontStyle];
+  const edge = p.frontStyle === "half" ? T / 2 + r / 2 : r / 2; // overlay fronts' outer edges in from the sides
+  const fz0 = inset ? zi0 + r : zb + r / 2, fz1 = inset ? zi1 - r : H - r / 2; // fronts' outer edges, bottom and top
+  // a drawer across every bay: a fixed drawer shelf under it (overlay: centred on the reveal; inset: a reveal
+  // under the front), and the bays below that
   const across = !!p.topDrawerAcross;
   const th = across ? Math.min(p.topDrawerHeight, (fz1 - fz0) / 2) : 0;
-  const zr = fz1 - th - r / 2;                         // the drawer shelf's centre
-  const bayTop = across ? zr - r / 2 : fz1;            // bays' fronts reach up to here
+  const below = inset ? r + T / 2 : r / 2;            // the drawer front's bottom edge to the shelf's centre
+  const zr = fz1 - th - below;                         // the drawer shelf's centre
+  const bayTop = across ? zr - below : fz1;            // bays' fronts reach up to here
   const ceil = across ? zr - T / 2 : zi1;              // bays' inside reaches up to here
   let rail = null;
   if (across) {
@@ -211,49 +219,49 @@ function wwParts(p) {
   const wallLeftOf = (i) => (i === 0 ? left : divs[i - 1]);
   const wallRightOf = (i) => (i === n ? right : divs[i]);
 
-  // ---- fronts (full overlay) and drawer boxes, bay by bay; they decide where each bay's shelves may go
+  // ---- fronts and drawer boxes, bay by bay; they decide where each bay's shelves may go
   const midOf = (dv) => (dv.box[0] + dv.box[3]) / 2;
   const hinged = [], drawerFronts = [];                // for the hinges and pulls
   const shelfTop = [];                                // per bay: highest z a shelf may reach (null: no shelves)
   const bt = p.boxThickness, bb = p.boxBottom, gu = p.boxGrooveUp, gd = bt / 2;
-  const slide = [...p.slides].reverse().find((L) => L <= Dc - 12);
+  const slide = [...p.slides].reverse().find((L) => L <= Dc - yIn - 12);
   const floorTo = (v) => Math.floor(v / p.boxStep + 1e-9) * p.boxStep;
   if (FT <= 0 && (across || p.fronts.some((f) => f.type !== "none"))) err("The front thickness must be more than 0");
   // a drawer: its front [fx0, fx1] x [z0, z1], and a box on side-mount slides between x0 and x1, inside [lo, hi]
   const drawer = (o) => {
     const { id, nm, fx0, fx1, z0, z1, x0, x1, lo, hi, where } = o;
     drawerFronts.push(add({ key: "drawer_front_" + id, name: "Drawer front " + nm, role: "drawerFront", material: "front",
-      box: [fx0, -FT, z0, fx1, 0, z1], thin: "y", grain: "x", notes: ["full overlay"] }));
+      box: [fx0, fy0, z0, fx1, fy0 + FT, z1], thin: "y", grain: "x", notes: [styleNote] }));
     const zb0 = Math.max(z0, lo) + p.drawerGap, h = floorTo(Math.min(z1, hi) - p.drawerGap - zb0);
     if (!slide) err("The cabinet is too shallow for drawer slides (shortest " + Math.round(p.slides[0]) + " mm)");
     if (!(h >= 50)) err("Drawer " + nm + " is too short for a drawer box (fewer drawers or a taller top drawer)");
     if (!(x1 - x0 > 2 * bt + 50)) err(where + " is too narrow for a drawer box");
-    const L = slide, grp = "drawer_" + id, gname = "Drawer box " + nm;
+    const L = slide, Y = yIn, grp = "drawer_" + id, gname = "Drawer box " + nm;
     const groove = [zb0 + gu, zb0 + gu + bb];
     const gnote = "groove {L:" + bb + "} x {L:" + gd + "} deep, {L:" + gu + "} up, for the bottom";
     add({ key: grp + "_side_l", group: grp, groupName: gname, name: "Drawer box side " + nm, role: "boxSide", material: "drawer",
-      box: [x0, 0, zb0, x0 + bt, L, zb0 + h], thin: "x", grain: "y", notes: [gnote, "for {L:" + L + "} slides"],
-      cuts: [{ box: [x0 + bt - gd, -1, groove[0], x0 + bt + 1, L + 1, groove[1]] }] });
+      box: [x0, Y, zb0, x0 + bt, Y + L, zb0 + h], thin: "x", grain: "y", notes: [gnote, "for {L:" + L + "} slides"],
+      cuts: [{ box: [x0 + bt - gd, Y - 1, groove[0], x0 + bt + 1, Y + L + 1, groove[1]] }] });
     add({ key: grp + "_side_r", group: grp, groupName: gname, name: "Drawer box side " + nm, role: "boxSide", material: "drawer",
-      box: [x1 - bt, 0, zb0, x1, L, zb0 + h], thin: "x", grain: "y", notes: [gnote, "for {L:" + L + "} slides"],
-      cuts: [{ box: [x1 - bt - 1, -1, groove[0], x1 - bt + gd, L + 1, groove[1]] }] });
+      box: [x1 - bt, Y, zb0, x1, Y + L, zb0 + h], thin: "x", grain: "y", notes: [gnote, "for {L:" + L + "} slides"],
+      cuts: [{ box: [x1 - bt - 1, Y - 1, groove[0], x1 - bt + gd, Y + L + 1, groove[1]] }] });
     add({ key: grp + "_front", group: grp, groupName: gname, name: "Drawer box front " + nm, role: "boxEnd", material: "drawer",
-      box: [x0 + bt, 0, zb0, x1 - bt, bt, zb0 + h], thin: "y", grain: "x", notes: [gnote],
-      cuts: [{ box: [x0, bt - gd, groove[0], x1, bt + 1, groove[1]] }] });
+      box: [x0 + bt, Y, zb0, x1 - bt, Y + bt, zb0 + h], thin: "y", grain: "x", notes: [gnote],
+      cuts: [{ box: [x0, Y + bt - gd, groove[0], x1, Y + bt + 1, groove[1]] }] });
     add({ key: grp + "_back", group: grp, groupName: gname, name: "Drawer box back " + nm, role: "boxEnd", material: "drawer",
-      box: [x0 + bt, L - bt, zb0, x1 - bt, L, zb0 + h], thin: "y", grain: "x", notes: [gnote],
-      cuts: [{ box: [x0, L - bt - 1, groove[0], x1, L - bt + gd, groove[1]] }] });
+      box: [x0 + bt, Y + L - bt, zb0, x1 - bt, Y + L, zb0 + h], thin: "y", grain: "x", notes: [gnote],
+      cuts: [{ box: [x0, Y + L - bt - 1, groove[0], x1, Y + L - bt + gd, groove[1]] }] });
     add({ key: grp + "_bottom", group: grp, groupName: gname, name: "Drawer bottom " + nm, role: "boxBottom", material: "back",
-      box: [x0 + bt - gd, bt - gd, groove[0], x1 - bt + gd, L - bt + gd, groove[1]], thin: "z", grain: "y", notes: ["in grooves"] });
+      box: [x0 + bt - gd, Y + bt - gd, groove[0], x1 - bt + gd, Y + L - bt + gd, groove[1]], thin: "z", grain: "y", notes: ["in grooves"] });
     return zb0;
   };
   if (across) {
-    drawer({ id: "top", nm: "(top)", fx0: r / 2, fx1: W - r / 2, z0: fz1 - th, z1: fz1,
+    drawer({ id: "top", nm: "(top)", fx0: inset ? xi0 + r : edge, fx1: inset ? xi1 - r : W - edge, z0: fz1 - th, z1: fz1,
       x0: xi0 + p.slideClearance, x1: xi1 - p.slideClearance, lo: zr + T / 2, hi: zi1, where: "The cabinet" });
   }
   for (let i = 0; i < bays.length; i++) {
     const f = p.fronts[i], [b0, b1] = bays[i], tag = bays.length > 1 ? (i + 1) + "." : "";
-    const fx0 = (i === 0 ? 0 : midOf(divs[i - 1])) + r / 2, fx1 = (i === n ? W : midOf(divs[i])) - r / 2;
+    const fx0 = inset ? b0 + r : i === 0 ? edge : midOf(divs[i - 1]) + r / 2, fx1 = inset ? b1 - r : i === n ? W - edge : midOf(divs[i]) - r / 2;
     shelfTop.push(ceil);
     if (f.type === "none") continue;
     const doorsIn = (z0, z1) => {
@@ -262,7 +270,7 @@ function wwParts(p) {
       for (let k = 0; k < nd; k++) {
         const x0 = fx0 + k * (dw + r);
         const door = add({ key: "door_" + (i + 1) + "_" + (k + 1), name: "Door " + tag + (k + 1), role: "door", material: "front",
-          box: [x0, -FT, z0, x0 + dw, 0, z1], thin: "y", grain: "z", notes: ["full overlay"] });
+          box: [x0, fy0, z0, x0 + dw, fy0 + FT, z1], thin: "y", grain: "z", notes: [styleNote] });
         // two doors: hinged at the outside; one: as set, else on the cabinet's outer side in the last bay
         const side = nd === 2 ? (k === 0 ? "left" : "right") : f.hinge !== "auto" ? f.hinge : (i === n && n > 0 ? "right" : "left");
         hinged.push({ door, bay: i, side });
@@ -298,7 +306,7 @@ function wwParts(p) {
     shelfCount.push(si);
     for (let j = 1; j <= si; j++) {
       const z0 = zi0 + j * gap + (j - 1) * T;
-      const ys = Math.min(p.shelfSetback, Dc / 2);
+      const ys = Math.min(yIn + p.shelfSetback, Dc / 2);
       let box, notes = [];
       if (fixed) {
         box = [b0 - dd, ys, z0, b1 + dd, Dc, z0 + T];
@@ -322,7 +330,7 @@ function wwParts(p) {
   // shelf-pin holes for adjustable shelves: two rows on each wall facing a bay with shelves, up to that bay's free space
   if (s > 0 && !fixed && p.shelfPins) {
     const pd = Math.min(p.pinDepth, T - 3), pr = p.pinDiameter / 2;
-    const ys = [p.pinInset, Dc - p.pinInset].filter((y) => y > pr + 1 && y < Dc - pr - 1);
+    const ys = [yIn + p.pinInset, Dc - p.pinInset].filter((y) => y > pr + 1 && y < Dc - pr - 1);
     const drill = (w, x0, len, depthText, top) => {
       const zs = []; for (let z = zi0 + p.pinMargin; z <= top - p.pinMargin + 1e-6; z += p.pinSpacing) zs.push(z);
       if (!zs.length || !ys.length) return;
@@ -336,7 +344,7 @@ function wwParts(p) {
       divs.forEach((dv, k) => { const top = Math.max(topFor(k), topFor(k + 1)); if (top > zi0) drill(dv, dv.box[0] - 0.5, T + 1, "through (both faces)", top); });
     }
   }
-  if (p.hardware) wwHardware(p, { add, addHole, err, hinged, drawerFronts, wallLeftOf, wallRightOf, zi0, ceil, T, FT });
+  if (p.hardware) wwHardware(p, { add, addHole, err, hinged, drawerFronts, wallLeftOf, wallRightOf, zi0, ceil, T, FT, fy0, yIn });
   const bodyCount = parts.filter((q) => !q.group).length + new Set(parts.filter((q) => q.group).map((q) => q.group)).size;
   if (bodyCount > 100) err("That makes " + bodyCount + " bodies; one cabinet can have 100 at most (fewer shelves, drawers or dividers)");
   return parts;
@@ -349,7 +357,8 @@ function wwParts(p) {
  * have role "hardware" and stay out of the cut list's boards and the DXF files; `hw` marks what the hardware list counts.
  */
 function wwHardware(p, k) {
-  const { add, addHole, err, hinged, drawerFronts, wallLeftOf, wallRightOf, zi0, ceil, T, FT } = k;
+  const { add, addHole, err, hinged, drawerFronts, wallLeftOf, wallRightOf, zi0, ceil, T, FT, fy0, yIn } = k;
+  const fy1 = fy0 + FT, pinY = yIn + p.pinInset; // the fronts' back face; the plates' line (inset: behind the doors)
   const hw = (q) => add(Object.assign({ role: "hardware", material: "hardware", thin: "x", grain: "z" }, q));
   const cyl = (key, group, groupName, ax, a0, len, at, d, extra) => {
     const box = [0, 1, 2].flatMap((i) => [i === ax ? a0 : at[i] - d / 2]).concat([0, 1, 2].map((i) => (i === ax ? a0 + len : at[i] + d / 2)));
@@ -380,24 +389,25 @@ function wwHardware(p, k) {
     const px = left ? b[3] - p.pullEdge : b[0] + p.pullEdge, pz1 = z1 - p.pullTop, pz0 = pz1 - p.pullSpacing;
     if (Math.abs(px - cx) < cupR + p.dowelOffset + p.dowelDiameter + 10) err("The doors in bay " + (bay + 1) + " are too narrow for hinges and a pull");
     if (pz0 < z0 + 20) err("The doors in bay " + (bay + 1) + " are too short for their pull");
-    const half = wall.role === "divider", hk = "hinge_" + door.key.slice(5) + "_";
+    const kind = p.frontStyle === "inset" ? "inset" : p.frontStyle === "half" || wall.role === "divider" ? "half" : "full";
+    const hk = "hinge_" + door.key.slice(5) + "_";
     zs.forEach((zc, j) => {
-      addHole(door, 1, -p.cupDepth, p.cupDepth + 0.5, [cx, 0, zc], p.cupDiameter);
-      for (const dz of [-p.dowelSpacing / 2, p.dowelSpacing / 2]) addHole(door, 1, -p.dowelDepth, p.dowelDepth + 0.5, [cx + inward * p.dowelOffset, 0, zc + dz], p.dowelDiameter);
-      for (const dz of [-step / 2, step / 2]) addHole(wall, 0, left ? faceX - plateDepth : faceX - 0.5, plateDepth + 0.5, [0, p.pinInset, zc + dz], p.plateHoleDiameter);
+      addHole(door, 1, fy1 - p.cupDepth, p.cupDepth + 0.5, [cx, 0, zc], p.cupDiameter);
+      for (const dz of [-p.dowelSpacing / 2, p.dowelSpacing / 2]) addHole(door, 1, fy1 - p.dowelDepth, p.dowelDepth + 0.5, [cx + inward * p.dowelOffset, 0, zc + dz], p.dowelDiameter);
+      for (const dz of [-step / 2, step / 2]) addHole(wall, 0, left ? faceX - plateDepth : faceX - 0.5, plateDepth + 0.5, [0, pinY, zc + dz], p.plateHoleDiameter);
       plates.set(wall, (plates.get(wall) || 0) + 1);
       // plain 3D hinge: the cup in its bore, an arm back to the wall, the plate on the wall
-      cyl(hk + j + "_cup", "hinges", "Hinges", 1, -p.cupDepth + 0.5, p.cupDepth - 0.5, [cx, 0, zc], p.cupDiameter - 1, { hw: half ? "hingeHalf" : "hingeFull" });
+      cyl(hk + j + "_cup", "hinges", "Hinges", 1, fy1 - p.cupDepth + 0.5, p.cupDepth - 0.5, [cx, 0, zc], p.cupDiameter - 1, { hw: { full: "hingeFull", half: "hingeHalf", inset: "hingeInset" }[kind] });
       const ax0 = Math.min(faceX + inward * 8, cx + inward * 12), ax1 = Math.max(faceX + inward * 8, cx + inward * 12);
-      boxPart(hk + j + "_arm", "hinges", "Hinges", [ax0, 0, zc - 8, ax1, p.pinInset + 9, zc + 8]);
-      boxPart(hk + j + "_plate", "hinges", "Hinges", [Math.min(faceX, faceX + inward * 8), p.pinInset - 9, zc - plateHalf, Math.max(faceX, faceX + inward * 8), p.pinInset + 9, zc + plateHalf], { hw: "plate" });
+      boxPart(hk + j + "_arm", "hinges", "Hinges", [ax0, fy1, zc - 8, ax1, pinY + 9, zc + 8]);
+      boxPart(hk + j + "_plate", "hinges", "Hinges", [Math.min(faceX, faceX + inward * 8), pinY - 9, zc - plateHalf, Math.max(faceX, faceX + inward * 8), pinY + 9, zc + plateHalf], { hw: "plate" });
     });
-    door.notes.push(zs.length + " hinge cups {D:" + p.cupDiameter + "} x {L:" + p.cupDepth + "} deep, " + (half ? "half" : "full") + " overlay, on the " + side,
+    door.notes.push(zs.length + " hinge cups {D:" + p.cupDiameter + "} x {L:" + p.cupDepth + "} deep, " + (kind === "inset" ? "inset" : kind + " overlay") + ", on the " + side,
       "pull holes {D:" + p.pullHoleDiameter + "} through, {L:" + p.pullSpacing + "} apart");
-    door.hinges = { side, zs, cx, half };
+    door.hinges = { side, zs, cx, kind };
     pull(door, "pull_" + door.key.slice(5), [[px, pz0], [px, pz1]]);
   });
-  for (const [w, c] of plates) w.notes.push(2 * c + " hinge-plate holes {D:" + p.plateHoleDiameter + "} x {L:" + plateDepth + "} deep, {L:" + p.pinInset + "} from the front");
+  for (const [w, c] of plates) w.notes.push(2 * c + " hinge-plate holes {D:" + p.plateHoleDiameter + "} x {L:" + plateDepth + "} deep, {L:" + pinY + "} from the front");
   // drawer fronts: a horizontal pull in the middle; two, at the quarters, on fronts wider than twoPullsOver
   for (const fr of drawerFronts) {
     const b = fr.box, w = b[3] - b[0], zc = (b[2] + b[5]) / 2, xs = w > p.twoPullsOver ? [b[0] + w / 4, b[0] + 3 * w / 4] : [(b[0] + b[3]) / 2];
@@ -407,8 +417,8 @@ function wwHardware(p, k) {
   }
   // a bar pull between two hole centres [x, z]: holes through the front, two posts and a bar
   function pull(front, key, ends) {
-    const y0 = -FT - p.pullProjection;
-    for (const [x, z] of ends) addHole(front, 1, -FT - 0.5, FT + 1, [x, 0, z], p.pullHoleDiameter);
+    const y0 = fy0 - p.pullProjection;
+    for (const [x, z] of ends) addHole(front, 1, fy0 - 0.5, FT + 1, [x, 0, z], p.pullHoleDiameter);
     ends.forEach(([x, z], j) => cyl(key + "_post" + j, "pulls", "Pulls", 1, y0, p.pullProjection, [x, 0, z], 10));
     const vertical = Math.abs(ends[0][0] - ends[1][0]) < 1e-6, ax = vertical ? 2 : 0, a = vertical ? 1 : 0;
     const s0 = Math.min(ends[0][a], ends[1][a]) - 15, s1 = Math.max(ends[0][a], ends[1][a]) + 15;
@@ -446,7 +456,7 @@ const WW_MATERIALS = { carcass: "Carcass", back: "Back", front: "Fronts", drawer
  * Cut list of several cabinets: rows grouped by material, thickness, length, width and part name.
  * cabinets: [{ name, params }]. system: how sizes are written.
  */
-const WW_HARDWARE = { hingeFull: "Hinge, full overlay, 35 mm cup", hingeHalf: "Hinge, half overlay, 35 mm cup (on a divider)", plate: "Hinge mounting plate" };
+const WW_HARDWARE = { hingeFull: "Hinge, full overlay, 35 mm cup", hingeHalf: "Hinge, half overlay, 35 mm cup", hingeInset: "Hinge, inset, 35 mm cup", plate: "Hinge mounting plate" };
 function wwCutList(cabinets, system) {
   const rows = [], groups = new Map(), hardware = [], hwMap = new Map();
   for (const c of cabinets) {

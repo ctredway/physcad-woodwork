@@ -37,10 +37,25 @@ function layoutRules(p, parts) {
   const bad = [], e = 1e-6, W = p.width, H = p.height, T = p.thickness, r = p.reveal;
   const zb = p.toeKickHeight, zi0 = zb + T, zi1 = p.top === "none" ? H : H - T, Dc = p.back === "none" ? p.depth : p.depth - p.backThickness;
   const fronts = parts.filter((q) => q.role === "door" || q.role === "drawerFront");
-  for (const q of fronts) { // inside the cabinet's outline less half a reveal all round, and on its face
+  const inset = p.frontStyle === "inset", FT = p.frontThickness, fy0 = inset ? 0 : -FT;
+  // overlay: inside the cabinet's outline less half a reveal (full) or half a side and half a reveal (half) at the
+  // sides, half a reveal top and bottom, on its face. Inset: in the openings, a reveal from the carcass, flush with the front
+  const ex = inset ? T + r : p.frontStyle === "half" ? T / 2 + r / 2 : r / 2, z0 = inset ? zi0 + r : zb + r / 2, z1 = inset ? zi1 - r : H - r / 2;
+  for (const q of fronts) {
     const b = q.box;
-    if (b[0] < r / 2 - e || b[3] > W - r / 2 + e || b[2] < zb + r / 2 - e || b[5] > H - r / 2 + e) bad.push(q.key + " outside the front outline");
-    if (Math.abs(b[1] + p.frontThickness) > e || Math.abs(b[4]) > e) bad.push(q.key + " not on the cabinet's face");
+    if (b[0] < ex - e || b[3] > W - ex + e || b[2] < z0 - e || b[5] > z1 + e) bad.push(q.key + " outside the front outline");
+    if (Math.abs(b[1] - fy0) > e || Math.abs(b[4] - fy0 - FT) > e) bad.push(q.key + " not on the cabinet's face");
+  }
+  // touching the outline where nothing else is: the fronts reach the outline's edges
+  if (fronts.length) {
+    const lo = [0, 2].map((k) => Math.min(...fronts.map((q) => q.box[k]))), hi = [3, 5].map((k) => Math.max(...fronts.map((q) => q.box[k])));
+    if (Math.abs(lo[0] - ex) > e || Math.abs(hi[0] - (W - ex)) > e || Math.abs(hi[1] - z1) > e) bad.push("fronts don't reach the outline");
+    if (parts.some((q) => q.role === "door" || (q.role === "drawerFront" && q.box[2] < (zi0 + zi1) / 2)) && Math.abs(lo[1] - z0) > e) bad.push("fronts don't reach the bottom");
+  }
+  if (inset) for (const q of fronts) for (const c of parts) { // a reveal to every carcass board in the front's depth
+    if (!["side", "divider", "bottom", "top", "rail", "partition"].includes(c.role) || c.box[1] > FT - e) continue;
+    const a = q.box, b = c.box, gx = Math.max(a[0] - b[3], b[0] - a[3]), gz = Math.max(a[2] - b[5], b[2] - a[5]);
+    if (Math.max(gx, gz) < r - e) bad.push(q.key + " closer than the reveal to " + c.key);
   }
   for (let i = 0; i < fronts.length; i++) for (let j = i + 1; j < fronts.length; j++) { // a full reveal between any two fronts
     const a = fronts[i].box, b = fronts[j].box;
@@ -65,11 +80,12 @@ function layoutRules(p, parts) {
     if (sh.length !== 1 || !tf) bad.push("drawer across: missing its shelf or front");
     else {
       const zc = (sh[0].box[2] + sh[0].box[5]) / 2, under = sh[0].box[2];
-      if (Math.abs(zc - (tf.box[2] - r / 2)) > e) bad.push("drawer shelf not centred under the top drawer's front");
+      const below = inset ? r + T / 2 : r / 2; // overlay: centred on the reveal; inset: a reveal under the front
+      if (Math.abs(zc - (tf.box[2] - below)) > e) bad.push("drawer shelf not where it belongs under the top drawer's front");
       for (const q of parts) {
         const intoShelf = q.role === "divider" && p.joinery === "dado" ? p.dadoDepth : 0;
         if ((q.role === "divider" || q.role === "shelf") && q.box[5] > under + intoShelf + e) bad.push(q.key + " above the drawer shelf");
-        if ((q.role === "door" || q.role === "drawerFront") && q.key !== "drawer_front_top" && q.box[5] > zc - r / 2 + e) bad.push(q.key + " reaches above the drawer shelf");
+        if ((q.role === "door" || q.role === "drawerFront") && q.key !== "drawer_front_top" && q.box[5] > zc - below + e) bad.push(q.key + " reaches above the drawer shelf");
         if (q.group && q.role !== "hardware" && q.group !== "drawer_top" && q.box[5] > under + e) bad.push(q.key + " above the drawer shelf");
       }
     }
@@ -81,6 +97,7 @@ function layoutRules(p, parts) {
 // hinges and pulls: what every cabinet with hardware must have
 function hardwareRules(p, parts) {
   const bad = [], e = 1e-6, T = p.thickness, FT = p.frontThickness;
+  const fy0 = p.frontStyle === "inset" ? 0 : -FT, pinY = p.pinInset + (p.frontStyle === "inset" ? FT : 0);
   const holes = (q) => q.cuts.filter((c) => c.hole).map((c) => c.hole);
   const hw = parts.filter((q) => q.role === "hardware");
   if (!p.hardware) { if (hw.length || parts.some((q) => (q.role === "door" || q.role === "drawerFront") && holes(q).length)) bad.push("hardware without hardware: true"); return bad; }
@@ -105,7 +122,7 @@ function hardwareRules(p, parts) {
     if (pulls.length !== 2) bad.push(door.key + " has " + pulls.length + " pull holes");
     const left = door.hinges.side === "left", edge = left ? b[0] : b[3];
     for (const c of cups) {
-      if (c.ax !== 1 || Math.abs(c.a0 + c.len - 0.5) > e || Math.abs(c.len - 0.5 - p.cupDepth) > e) bad.push(door.key + " cup not " + p.cupDepth + " deep in the back face");
+      if (c.ax !== 1 || Math.abs(c.a0 + c.len - 0.5 - fy0 - FT) > e || Math.abs(c.len - 0.5 - p.cupDepth) > e) bad.push(door.key + " cup not " + p.cupDepth + " deep in the back face");
       if (Math.abs(Math.abs(c.at[0] - edge) - p.cupEdge - p.cupDiameter / 2) > e) bad.push(door.key + " cup not " + p.cupEdge + " from the hinge edge");
       if (c.at[2] - p.cupDiameter / 2 < b[2] + 10 - e || c.at[2] + p.cupDiameter / 2 > b[5] - 10 + e) bad.push(door.key + " cup too near the door's end");
       // its plate holes: in the wall on the hinge side, from the bay's face, on the shelf-pin line
@@ -114,13 +131,13 @@ function hardwareRules(p, parts) {
         if (Math.abs(k - Math.round(k)) > 1e-6) bad.push(door.key + " plate hole off the 32 mm line");
         const walls = parts.filter((w) => (w.role === "side" || w.role === "divider") && Math.abs((left ? w.box[3] : w.box[0]) - (left ? Math.max(...parts.filter((x) => x.role === "side" || x.role === "divider").map((x) => x.box[3]).filter((x) => x <= c.at[0] + e)) : Math.min(...parts.filter((x) => x.role === "side" || x.role === "divider").map((x) => x.box[0]).filter((x) => x >= c.at[0] - e)))) < e);
         const face = walls.length === 1 && (left ? walls[0].box[3] : walls[0].box[0]);
-        const ok2 = walls.length === 1 && holes(walls[0]).some((x) => x.ax === 0 && Math.abs(x.at[1] - p.pinInset) < e && Math.abs(x.at[2] - z) < e && x.d === p.plateHoleDiameter
+        const ok2 = walls.length === 1 && holes(walls[0]).some((x) => x.ax === 0 && Math.abs(x.at[1] - pinY) < e && Math.abs(x.at[2] - z) < e && x.d === p.plateHoleDiameter
           && (left ? x.a0 <= face - Math.min(p.plateHoleDepth, T - 3) + e && x.a0 + x.len >= face : x.a0 <= face && x.a0 + x.len >= face + Math.min(p.plateHoleDepth, T - 3) - e));
         if (!ok2) bad.push(door.key + " no plate hole at z " + z.toFixed(2));
       }
     }
     for (const x of pulls) {
-      if (!(x.a0 <= -FT + e && x.a0 + x.len >= -e)) bad.push(door.key + " pull hole not through");
+      if (!(x.a0 <= fy0 + e && x.a0 + x.len >= fy0 + FT - e)) bad.push(door.key + " pull hole not through");
       if (Math.abs(Math.abs(x.at[0] - (left ? b[3] : b[0])) - p.pullEdge) > e) bad.push(door.key + " pull not on the opening edge");
     }
     if (pulls.length === 2 && Math.abs(Math.abs(pulls[0].at[2] - pulls[1].at[2]) - p.pullSpacing) > e) bad.push(door.key + " pull spacing");
@@ -138,7 +155,10 @@ function hardwareRules(p, parts) {
   if (fronts && !groups.has("pulls")) bad.push("no Pulls body");
   if (hw.some((q) => q.group !== "hinges" && q.group !== "pulls")) bad.push("hardware outside its two bodies");
   const cupsAll = parts.filter((q) => q.role === "door").reduce((a, q) => a + holes(q).filter((x) => x.d === p.cupDiameter).length, 0);
-  if (hw.filter((q) => q.hw === "hingeFull" || q.hw === "hingeHalf").length !== cupsAll || hw.filter((q) => q.hw === "plate").length !== cupsAll) bad.push("hinge count in the hardware list");
+  const kinds = hw.filter((q) => /^hinge/.test(q.hw || ""));
+  const want = (q) => p.frontStyle === "inset" ? "hingeInset" : p.frontStyle === "half" ? "hingeHalf" : null;
+  if (want() && kinds.some((q) => q.hw !== want())) bad.push("hinges not " + want());
+  if (kinds.length !== cupsAll || hw.filter((q) => q.hw === "plate").length !== cupsAll) bad.push("hinge count in the hardware list");
   const pullHoles = parts.reduce((a, q) => a + (q.role === "door" || q.role === "drawerFront" ? holes(q).filter((x) => x.d === p.pullHoleDiameter).length : 0), 0);
   if (hw.filter((q) => q.hw === "pull").length * 2 !== pullHoles) bad.push("pull count in the hardware list");
   // the 3D hardware doesn't run into drawer boxes or the carcass (it may meet adjustable shelves: they move)
@@ -161,7 +181,7 @@ const FRONT_SETS = [
 const cases = [];
 for (const system of ["imperial", "metric"]) for (const joinery of ["butt", "dado"]) for (const back of ["inset", "overlay", "none"])
   for (const top of ["full", "rails", "none"]) for (const shelfType of ["adjustable", "fixed"]) for (const dividers of [0, 2])
-    for (const fronts of FRONT_SETS) for (const topDrawerAcross of [false, true]) for (const hardware of [false, true]) cases.push({ system, joinery, back, top, shelfType, dividers, shelves: 2, toeKickHeight: dividers ? 0 : undefined, hardware, width: hardware && dividers ? 1200 : undefined,
+    for (const fronts of FRONT_SETS) for (const topDrawerAcross of [false, true]) for (const hardware of [false, true]) for (const frontStyle of ["full", "half", "inset"]) cases.push({ system, frontStyle, joinery, back, top, shelfType, dividers, shelves: 2, toeKickHeight: dividers ? 0 : undefined, hardware, width: hardware && dividers ? 1200 : undefined,
       fronts: fronts.slice(0, dividers + 1), topDrawerAcross });
 for (const c of cases) {
   const name = JSON.stringify(c);
@@ -171,7 +191,7 @@ for (const c of cases) {
   const p = ctx.wwNormalize(c);
   // bounding box = the cabinet's size
   const lo = [0, 1, 2].map((k) => Math.min(...boards.map((q) => q.box[k]))), hi = [0, 1, 2].map((k) => Math.max(...boards.map((q) => q.box[k + 3])));
-  const hasFronts = p.topDrawerAcross || p.fronts.some((f) => f.type !== "none"), yMin = hasFronts ? -p.frontThickness : 0;
+  const hasFronts = p.topDrawerAcross || p.fronts.some((f) => f.type !== "none"), yMin = hasFronts && p.frontStyle !== "inset" ? -p.frontThickness : 0;
   ok(Math.abs(lo[0]) < 1e-6 && Math.abs(hi[0] - p.width) < 1e-6 && Math.abs(lo[2]) < 1e-6 && Math.abs(hi[2] - p.height) < 1e-6 && Math.abs(hi[1] - p.depth) < 1e-6 && Math.abs(lo[1] - yMin) < 1e-6, name + " bbox " + lo + " " + hi);
   ok(new Set(r0(c).map((b) => b.id)).size === r0(c).length, name + " unique body ids");
   const r = ctx.build(c, {});
@@ -260,6 +280,41 @@ for (const [bad, msg] of [[{ width: 30 }, "narrow"], [{ dividers: 20, width: 400
   ok(row("Drawer bottom").reduce((a, x) => a + x.qty, 0) === 3 && row("Drawer bottom (top)").length === 1, "cut list: drawer bottoms");
   ok(cl.sheets.some((s) => /Fronts/.test(s.stock)) && cl.sheets.some((s) => /Drawer box/.test(s.stock)), "cut list: front and drawer-box sheets");
 }
+// front styles, worked by hand on a 24" x 34 1/2" x 24" base (3/4" stock and fronts, 4" toe kick, 1/8" reveal), one door:
+//   full:  1/16" in at the sides, 4 1/16" up to 34 7/16"                     -> 23 7/8" x 30 3/8"
+//   half:  3/8" + 1/16" = 7/16" in at the sides (half the side, half a reveal) -> 23 1/8" x 30 3/8"
+//   inset: 3/4" + 1/8" in at the sides, 4 3/4" + 1/8" up, 33 3/4" - 1/8" down, y 0..3/4" -> 22 1/4" x 28 3/4"
+// Inset: shelves start 3/4" + 1/4" back (22 3/4" deep, not 23 1/2"); the front pin row and the hinge plates 37 mm + 3/4" back.
+{
+  const base = { system: "imperial", fronts: [{ type: "doors" }], hardware: true };
+  const door = (frontStyle) => ctx.wwParts(ctx.wwNormalize(Object.assign({}, base, { frontStyle }))).find((q) => q.key === "door_1_1");
+  const near = (a, b, m) => ok(Math.abs(a - b) < 1e-6, m + ": " + a + " not " + b);
+  const [f, h, i] = ["full", "half", "inset"].map(door);
+  near(f.box[0], 1.5875, "full: left edge"); near(f.box[3] - f.box[0], 606.425, "full: 23 7/8\" wide"); near(f.box[5] - f.box[2], 771.525, "full: 30 3/8\" high");
+  near(h.box[0], 11.1125, "half: left edge"); near(h.box[3] - h.box[0], 587.375, "half: 23 1/8\" wide"); near(h.box[5] - h.box[2], 771.525, "half: 30 3/8\" high");
+  near(i.box[0], 22.225, "inset: left edge"); near(i.box[3] - i.box[0], 565.15, "inset: 22 1/4\" wide");
+  near(i.box[2], 123.825, "inset: bottom edge"); near(i.box[5] - i.box[2], 730.25, "inset: 28 3/4\" high");
+  ok(i.box[1] === 0 && Math.abs(i.box[4] - 19.05) < 1e-9, "inset: flush with the front");
+  ok(i.notes[0] === "inset" && h.notes[0] === "half overlay" && f.notes[0] === "full overlay", "fronts say their style");
+  const ip = ctx.wwParts(ctx.wwNormalize(Object.assign({}, base, { frontStyle: "inset" })));
+  const shelf = ip.find((q) => q.role === "shelf");
+  near(shelf.box[1], 25.4, "inset: shelf 1\" back"); near(shelf.box[4] - shelf.box[1], 577.85, "inset: shelf 22 3/4\" deep");
+  const cup = i.cuts.find((c) => c.hole && c.hole.d === 35).hole;
+  near(cup.a0, 19.05 - 13, "inset: cup 13 mm into the back face"); near(cup.len, 13.5, "inset: cup bore");
+  const sideHoles = ip.find((q) => q.key === "side_l").cuts.filter((c) => c.hole).map((c) => c.hole.at[1]);
+  ok(sideHoles.every((y) => Math.abs(y - 56.05) < 1e-6 || Math.abs(y - (603.25 - 37)) < 1e-6) && sideHoles.some((y) => Math.abs(y - 56.05) < 1e-6), "inset: pin and plate holes 37 mm + 3/4\" back");
+  const hwi = ctx.wwCutList([{ name: "I", params: ctx.wwNormalize(Object.assign({}, base, { frontStyle: "inset" })) }], "imperial").hardware.map((r) => r.item + " x" + r.qty).join("; ");
+  ok(hwi === "Hinge, inset, 35 mm cup x2; Hinge mounting plate x2; Bar pull, 3 3/4\" centres x1", "inset hardware: " + hwi);
+  const hwh = ctx.wwCutList([{ name: "H", params: ctx.wwNormalize(Object.assign({}, base, { frontStyle: "half" })) }], "imperial").hardware.map((r) => r.item + " x" + r.qty).join("; ");
+  ok(hwh.startsWith("Hinge, half overlay, 35 mm cup x2;"), "half overlay hinges on a side: " + hwh);
+  // inset drawer across, 36" with a divider: front 33 3/4" - 1/8" down to 6" tall; the shelf a reveal under it (top at
+  // 27 1/2", centre 27 1/8"); the bays' fronts a reveal under the shelf (26 5/8"); drawer boxes start 3/4" back
+  const ap = ctx.wwParts(ctx.wwNormalize({ system: "imperial", width: 914.4, dividers: 1, topDrawerAcross: true, frontStyle: "inset", fronts: [{ type: "doors" }, { type: "drawers", drawers: 2 }] }));
+  const top = ap.find((q) => q.key === "drawer_front_top"), sh = ap.find((q) => q.key === "drawer_shelf");
+  near(top.box[2], 701.675, "inset across: front bottom"); near(top.box[0], 22.225, "inset across: front left edge");
+  near(sh.box[5], 698.5, "inset across: shelf top 27 1/2\""); near(ap.find((q) => q.key === "door_1_1").box[5], 676.275, "inset across: door top 26 5/8\"");
+  ok(ap.filter((q) => q.group && q.role !== "hardware").every((q) => q.box[1] >= 19.05 - 1e-9), "inset: drawer boxes behind the fronts");
+}
 // layouts that can't be made are refused with a message
 for (const [bad, msg] of [
   [{ fronts: [{ type: "drawers", drawers: 8 }], height: 500 }, "too many drawers"],
@@ -302,7 +357,7 @@ for (const [bad, msg] of [
   // a door hinged on a divider takes half-overlay hinges; Left/Right override Auto
   const two = ctx.wwNormalize({ system: "imperial", width: 914.4, dividers: 1, hardware: true, fronts: [{ type: "doors", hinge: "right" }, { type: "doors", hinge: "left" }] });
   const hw2 = ctx.wwCutList([{ name: "T", params: two }], "imperial").hardware.map((r) => r.item + " x" + r.qty).join("; ");
-  ok(hw2 === "Hinge, half overlay, 35 mm cup (on a divider) x4; Hinge mounting plate x4; Bar pull, 3 3/4\" centres x2", "half-overlay hinges on the divider: " + hw2);
+  ok(hw2 === "Hinge, half overlay, 35 mm cup x4; Hinge mounting plate x4; Bar pull, 3 3/4\" centres x2", "half-overlay hinges on the divider: " + hw2);
   // hinges per door by its height: up to 900 mm 2, 1600 mm 3, 2000 mm 4, then 5 (tall doors, pantry doors)
   for (const [height, n] of [[900, 2], [1000, 3], [1700, 4], [2200, 5]]) {
     const d = ctx.wwParts(ctx.wwNormalize({ system: "metric", height, toeKickHeight: 0, hardware: true, fronts: [{ type: "doors" }] })).find((q) => q.role === "door");

@@ -28,13 +28,14 @@ const PARAMS_SCHEMA = {
     x: { type: "number" }, y: { type: "number" }, z: { type: "number" },
     rotation: { type: "number", description: "Degrees about Z" },
     fronts: {
-      type: "array", description: "Full-overlay fronts, one entry per bay (left to right; bays = dividers + 1). New cabinets default to doors.",
+      type: "array", description: "Fronts (slab doors and drawers), one entry per bay (left to right; bays = dividers + 1). New cabinets default to doors.",
       items: { type: "object", properties: {
         type: { type: "string", enum: ["none", "doors", "drawers", "drawerDoors"], description: "drawerDoors: one drawer over doors" },
         doors: { type: "integer", enum: [0, 1, 2], description: "0: auto (2 when the bay is wider than 620 mm)" },
         drawers: { type: "integer", minimum: 1, maximum: 8, description: "Equal drawers (type drawers)" },
         hinge: { type: "string", enum: ["auto", "left", "right"], description: "Hinge side of a single door (auto: left, right in the last of several bays)" } } },
     },
+    frontStyle: { type: "string", enum: ["full", "half", "inset"], description: "full: overlay covering the cabinet's edges; half: overlay covering half the sides (bays still meet at a divider's centre); inset: in the openings, flush with the front, a reveal all round" },
     topDrawerAcross: { type: "boolean", description: "One drawer across the top of every bay (topDrawerHeight tall), on a fixed drawer shelf; the bays' fronts go under it" },
     hardware: { type: "boolean", description: "Euro cup hinges and bar pulls: cup, dowel, plate and pull holes in the boards, simple 3D hinges and pulls, and a hardware list. New cabinets default to true." },
     pullSpacing: { type: "number", description: "Bar pull hole centres (mm): 96, 128, 160 ... or 76.2, 95.25 (3 3/4\"), 127 ..." },

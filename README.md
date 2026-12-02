@@ -16,15 +16,20 @@ One **Cabinet** tile on the timeline builds these boards as separate bodies:
   - **Adjustable** shelves are loose, with clearance and a setback from the front. Shelf-pin holes are 5 mm at 32 mm spacing, in two rows on the sides; holes in the dividers go right through.
   - **Fixed** shelves are joined like the bottom.
 
-**Fronts** (full overlay, plain slabs), chosen bay by bay:
+**Fronts** (plain slabs), chosen bay by bay, in one of three styles for the whole cabinet:
+- **Full overlay:** the fronts cover the cabinet's edges, half a reveal in from its outline.
+- **Half overlay:** at the cabinet's sides the fronts cover half the side, less half a reveal, so cabinets side by side show their two half sides between them. Top and bottom, and over dividers, they're as full overlay.
+- **Inset:** the fronts sit in the openings, flush with the front, with a reveal all round. Shelves, shelf-pin holes, hinge plates and drawer boxes move back by the front's thickness to make room; a drawer across the top sits a reveal above its drawer shelf, which shows as a rail.
+
+The fronts in each bay:
 - **Open**, **Doors** (1 or 2; auto gives 2 when the bay is wider than about 24"/620 mm), **Drawers** (1 to 8, equal fronts), or **Drawer + doors** (a top drawer, 6"/150 mm front, over doors).
 - **Drawer across the top** (any layout): one drawer the full width of the cabinet, on a fixed drawer shelf; the dividers stop at the shelf and each bay's fronts go under it.
 - In the panel, a drawing of the cabinet's front shows the layout as you change it: click a bay to set its fronts.
-- Fronts cover the cabinet with a reveal between them (1/8" or 3 mm) and half a reveal at the cabinet's edges, so cabinets side by side show a full reveal. Over a divider, the fronts of the two bays meet at its centre.
+- Overlay fronts have a reveal between them (1/8" or 3 mm) and half a reveal at the cabinet's edges, so full-overlay cabinets side by side show a full reveal. Over a divider, the fronts of the two bays meet at its centre.
 
 **Hinges and pulls** (**Hardware: Hinges and pulls**, on for new cabinets, off for older ones until you switch it on):
-- **Euro cup hinges**: 35 mm cups 13 mm deep, 4 mm from the door's edge, each with two 8 mm dowel holes, and two 5 mm mounting-plate holes 12 mm deep in the side or divider, 37 mm from the front. Hinges sit about 4" (100 mm) from each end of the door, moved to the 32 mm shelf-pin line so the plate holes line up with the pin holes. 2 hinges up to 900 mm of door, 3 to 1600 mm, 4 to 2000 mm, 5 above.
-- **Hinge side** of a single door: **Auto** (left, or right in the last of several bays), **Left** or **Right**, set bay by bay. Pairs of doors hinge on their outer edges. A door hinged on a divider takes a half-overlay hinge, on a side a full-overlay one.
+- **Euro cup hinges**: 35 mm cups 13 mm deep, 4 mm from the door's edge, each with two 8 mm dowel holes, and two 5 mm mounting-plate holes 12 mm deep in the side or divider, 37 mm from the front (37 mm + the door's thickness for inset doors). Hinges sit about 4" (100 mm) from each end of the door, moved to the 32 mm shelf-pin line so the plate holes line up with the pin holes. 2 hinges up to 900 mm of door, 3 to 1600 mm, 4 to 2000 mm, 5 above.
+- **Hinge side** of a single door: **Auto** (left, or right in the last of several bays), **Left** or **Right**, set bay by bay. Pairs of doors hinge on their outer edges. Hinges match the style: full overlay on a side, half overlay on a divider or in a half-overlay cabinet, inset hinges for inset doors.
 - **Bar pulls** with the hole centres you choose (3 3/4" / 128 mm to start): vertical on a door's opening edge, 1 1/2" (38 mm) in, the top hole 2 1/2" (64 mm) down; level and centred on a drawer front, or two at the quarters on fronts over 24" (600 mm). Pull holes are 5 mm, through.
 - The holes are cut in the boards (and so in the DXF files), plain 3D hinges and pulls show as two bodies, **Hinges** and **Pulls**, and the cut list ends with a hardware list.
 - An adjustable shelf at a hinge's height may need moving past the hinge plate.
@@ -104,6 +109,6 @@ To load from the folder, use PhysCAD Preferences > Plugins > Developer > Load fr
 
 ## Planned
 
-- Inset and half-overlay fronts, undermount slides, other pulls (knobs, edge pulls)
+- Undermount slides, other pulls (knobs, edge pulls), face frames
 - Edge banding in the cut list
 - A sheet layout

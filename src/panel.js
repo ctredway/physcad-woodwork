@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const NUMS = ["width", "height", "depth", "thickness", "dadoDepth", "backThickness", "toeKickHeight", "toeKickSetback", "dividers", "shelves",
   "reveal", "frontThickness", "topDrawerHeight", "boxThickness", "slideClearance", "pullSpacing", "x", "y", "z", "rotation"];
-const SEGS = ["system", "joinery", "top", "back", "shelfType", "shelfPins", "topDrawerAcross", "hardware"];
+const SEGS = ["system", "joinery", "top", "back", "shelfType", "shelfPins", "frontStyle", "topDrawerAcross", "hardware"];
 const STOCK = ["thickness", "backThickness", "dadoDepth", "toeKickHeight", "toeKickSetback", "reveal", "frontThickness", "topDrawerHeight", "boxThickness", "slideClearance", "pullSpacing"];
 const HIDDEN_STOCK = ["sheet", "shelfSetback", "shelfClearance", "railDepth", "boxBottom", "boxGrooveUp", "drawerGap", "boxStep", "slides", "hingeEnd", "pullEdge", "pullTop", "twoPullsOver"];
 const NO_FRONT = { type: "none", doors: 0, drawers: 3, hinge: "auto" };
@@ -62,7 +62,7 @@ function rows() {
   $("rowDrawers").hidden = f.type !== "drawers";
   const any = (t) => (t === "drawer" && p.topDrawerAcross) || p.fronts.some((x) => x.type === t || (t === "drawer" && (x.type === "drawers" || x.type === "drawerDoors")));
   const anyFront = p.topDrawerAcross || p.fronts.some((x) => x.type !== "none");
-  $("rowReveal").hidden = !anyFront; $("rowFrontT").hidden = !anyFront;
+  $("rowReveal").hidden = !anyFront; $("rowFrontT").hidden = !anyFront; $("rowStyle").hidden = !anyFront;
   $("hHardware").hidden = !anyFront; $("rowHardware").hidden = !anyFront; $("rowPull").hidden = !(anyFront && p.hardware);
   $("rowTopDrawer").hidden = !(p.topDrawerAcross || any("drawerDoors"));
   $("hDrawers").hidden = !any("drawer"); $("rowBoxT").hidden = !any("drawer"); $("rowSlide").hidden = !any("drawer");
@@ -117,7 +117,7 @@ function draw(p) {
   // hardware: each bar pull as a line between its holes, each hinge cup as a small circle
   for (const q of hw) {
     if (q.hw === "pull") line(q.line[0], q.line[1], q.line[2], q.line[3], "pull");
-    else if (q.cyl && (q.hw === "hingeFull" || q.hw === "hingeHalf")) svgEl("circle", { cx: q.cyl.at[0], cy: H - q.cyl.at[2], r: q.cyl.d / 2, class: "hinge" }, svg);
+    else if (q.cyl && /^hinge/.test(q.hw)) svgEl("circle", { cx: q.cyl.at[0], cy: H - q.cyl.at[2], r: q.cyl.d / 2, class: "hinge" }, svg);
   }
   // the bays to click: between the dividers' centres, from the bottom to the drawer shelf (or the top)
   const shelf = parts.find((q) => q.key === "drawer_shelf");

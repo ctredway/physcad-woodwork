@@ -36,7 +36,8 @@ A PhysCAD plugin (id `com.tredway.woodwork`, apiVersion 1) that adds a **cabinet
 
 ## Design decisions
 
-- Fronts: full overlay slabs, chosen per bay (`fronts[i] = {type: none|doors|drawers|drawerDoors, doors: 0 auto|1|2, drawers: 1..8}`). Reveal between fronts, half a reveal at the cabinet edges; over a divider two bays' fronts meet at its centre. Auto doors: 2 when the bay's front is wider than 620 mm.
+- Front style per cabinet, `frontStyle` full|half|inset (chosen by Clint: whole cabinet; half = half the side less half a reveal at the outer sides, top/bottom and dividers as full; inset flush with the front, the Reveal all round). Inset: fronts at y 0..FT; drawer boxes, shelves, the front pin row and hinge plates move back by FT (`yIn`), so plates still merge with pin holes; the drawer shelf sits a reveal under the across drawer's front (`below`). Hinge kind: inset, half (half style or on a divider), else full.
+- Fronts: slabs, chosen per bay (`fronts[i] = {type: none|doors|drawers|drawerDoors, doors: 0 auto|1|2, drawers: 1..8}`). Reveal between fronts, half a reveal at the cabinet edges; over a divider two bays' fronts meet at its centre. Auto doors: 2 when the bay's front is wider than 620 mm.
 - Drawer boxes: simple box for side-mount slides (sides/front/back, bottom in a groove), as deep as the longest standard slide that fits; each box fills its opening less `drawerGap` above and below, so top and bottom boxes of a bank are shorter than the middle ones (on purpose).
 - `topDrawerAcross`: one full-width drawer on a fixed **Drawer shelf** centred on the reveal under its front; dividers stop at the shelf (dadoed into it with dado joints); bays' fronts, shelves and boxes stay below.
 - Panel: a clickable front view replaced the old Bay number field.
@@ -56,6 +57,8 @@ A PhysCAD plugin (id `com.tredway.woodwork`, apiVersion 1) that adds a **cabinet
 
 - **2026-12-02, 0.5.0** (`56f546d`, released): hinges and pulls (above). Tests: hardware variant of every case (1728), rules for hinge counts, cup and plate positions on the pin line, pull spacing and edges, no overlapping holes, hardware bodies clear of the carcass; exact hand-checked Kitchen base values; refusals; panel test for the Hardware switch, pull centres and hinge side; mutation-checked. Checked in PhysCAD: Kitchen base with hardware, door volume and a plate hole match by hand.
 
+- **2026-12-02** (not released): inset and half-overlay fronts (`frontStyle`). Tests: every case in all three styles (5184), style-aware outline/reveal rules, hand-checked sizes, 9 mutants caught; the panel test caught inset hinges missing from the front view.
+
 ## Ideas not started
 
-From the README's Planned list: inset and half-overlay fronts; undermount slides; knobs and other pulls.
+From the README's Planned list: undermount slides; knobs and other pulls; face frames.
