@@ -50,6 +50,12 @@ setTimeout(() => {
   setNum("pullSpacing", 128);
   pl = ofClass("pull")[0];
   ok(Math.abs(Number(pl.attrs.y2) - Number(pl.attrs.y1) + 128) < 1e-6, "pull centres follow the setting");
+  ok(els.rowSlideH.hidden, "no slide height without drawers");
+  setSeg("frontType", "drawers"); setNum("drawers", 2); els.drawers.fire("input");
+  ok(!els.rowSlideH.hidden && Math.abs(Number(els.slideHeight.value) - 25.4) < 1e-9, "slide height shown for drawers, 1\"");
+  setNum("slideHeight", 40);
+  ok(ctx.read().slideHeight === 40, "slide height read back");
+  setNum("slideHeight", 25.4); setSeg("frontType", "doors");
   setSeg("hinge", "auto"); setNum("pullSpacing", 95.25);
   setSeg("hardware", "false");
   ok(circles().length === 0 && ofClass("pull").length === 1 && els.rowPull.hidden && els.rowHinge.hidden, "hardware off: no hinges, a sketched pull, rows hidden");

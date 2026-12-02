@@ -2,9 +2,9 @@
 /// <reference path="../physcad-plugin.d.ts" />
 const $ = (id) => document.getElementById(id);
 const NUMS = ["width", "height", "depth", "thickness", "dadoDepth", "backThickness", "toeKickHeight", "toeKickSetback", "dividers", "shelves",
-  "reveal", "frontThickness", "topDrawerHeight", "boxThickness", "slideClearance", "pullSpacing", "x", "y", "z", "rotation"];
+  "reveal", "frontThickness", "topDrawerHeight", "boxThickness", "slideClearance", "pullSpacing", "slideHeight", "x", "y", "z", "rotation"];
 const SEGS = ["system", "joinery", "top", "back", "shelfType", "shelfPins", "frontStyle", "topDrawerAcross", "hardware"];
-const STOCK = ["thickness", "backThickness", "dadoDepth", "toeKickHeight", "toeKickSetback", "reveal", "frontThickness", "topDrawerHeight", "boxThickness", "slideClearance", "pullSpacing"];
+const STOCK = ["thickness", "backThickness", "dadoDepth", "toeKickHeight", "toeKickSetback", "reveal", "frontThickness", "topDrawerHeight", "boxThickness", "slideClearance", "pullSpacing", "slideHeight"];
 const HIDDEN_STOCK = ["sheet", "shelfSetback", "shelfClearance", "railDepth", "boxBottom", "boxGrooveUp", "drawerGap", "boxStep", "slides", "hingeEnd", "pullEdge", "pullTop", "twoPullsOver"];
 const NO_FRONT = { type: "none", doors: 0, drawers: 3, hinge: "auto" };
 const feature = physcad.panel && physcad.panel.feature;
@@ -63,7 +63,7 @@ function rows() {
   const any = (t) => (t === "drawer" && p.topDrawerAcross) || p.fronts.some((x) => x.type === t || (t === "drawer" && (x.type === "drawers" || x.type === "drawerDoors")));
   const anyFront = p.topDrawerAcross || p.fronts.some((x) => x.type !== "none");
   $("rowReveal").hidden = !anyFront; $("rowFrontT").hidden = !anyFront; $("rowStyle").hidden = !anyFront;
-  $("hHardware").hidden = !anyFront; $("rowHardware").hidden = !anyFront; $("rowPull").hidden = !(anyFront && p.hardware);
+  $("hHardware").hidden = !anyFront; $("rowHardware").hidden = !anyFront; $("rowPull").hidden = !(anyFront && p.hardware); $("rowSlideH").hidden = !(p.hardware && any("drawer"));
   $("rowTopDrawer").hidden = !(p.topDrawerAcross || any("drawerDoors"));
   $("hDrawers").hidden = !any("drawer"); $("rowBoxT").hidden = !any("drawer"); $("rowSlide").hidden = !any("drawer");
   $("apply").textContent = physcad.tx(editId ? "Apply" : "Add");

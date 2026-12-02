@@ -15,7 +15,7 @@ const WW_SYSTEMS = {
     boxThickness: 12.7, boxBottom: 6.35, boxGrooveUp: 6.35, slideClearance: 12.7, drawerGap: 12.7, boxStep: 1.5875,
     slides: [254, 304.8, 355.6, 406.4, 457.2, 508, 558.8, 609.6, 660.4, 711.2],
     // hardware: hinges 4" from the door's ends; 3 3/4" bar pulls, 1 1/2" from a door's edge, 2 1/2" down; two on fronts over 24"
-    hingeEnd: 101.6, pullSpacing: 95.25, pullEdge: 38.1, pullTop: 63.5, twoPullsOver: 609.6,
+    hingeEnd: 101.6, pullSpacing: 95.25, pullEdge: 38.1, pullTop: 63.5, twoPullsOver: 609.6, slideHeight: 25.4,
     sheet: [2438.4, 1219.2],
   },
   // Metric: 18 mm carcass, 6 mm back, 870 mm with a 100 mm plinth, 2440 x 1220 sheets.
@@ -25,7 +25,7 @@ const WW_SYSTEMS = {
     frontThickness: 18, reveal: 3, topDrawerHeight: 150,
     boxThickness: 12, boxBottom: 6, boxGrooveUp: 6, slideClearance: 12.5, drawerGap: 12, boxStep: 1,
     slides: [250, 300, 350, 400, 450, 500, 550, 600, 650],
-    hingeEnd: 100, pullSpacing: 128, pullEdge: 38, pullTop: 64, twoPullsOver: 600,
+    hingeEnd: 100, pullSpacing: 128, pullEdge: 38, pullTop: 64, twoPullsOver: 600, slideHeight: 25,
     sheet: [2440, 1220],
   },
 };
@@ -47,6 +47,8 @@ const WW_COMMON = {
   hardware: false,
   cupDiameter: 35, cupDepth: 13, cupEdge: 4, dowelDiameter: 8, dowelDepth: 11, dowelSpacing: 45, dowelOffset: 9.5,
   plateHoleDiameter: 5, plateHoleDepth: 12, pullHoleDiameter: 5, pullProjection: 28,
+  // full-extension ball-bearing side-mount slides, 45 mm tall; slideHeight: their centre line up from the box's bottom edge
+  slideBodyHeight: 45,
   x: 0, y: 0, z: 0, rotation: 0,
 };
 const WW_FRONT_TYPES = ["none", "doors", "drawers", "drawerDoors"];
@@ -228,22 +230,28 @@ function wwParts(p) {
   const floorTo = (v) => Math.floor(v / p.boxStep + 1e-9) * p.boxStep;
   if (FT <= 0 && (across || p.fronts.some((f) => f.type !== "none"))) err("The front thickness must be more than 0");
   // a drawer: its front [fx0, fx1] x [z0, z1], and a box on side-mount slides between x0 and x1, inside [lo, hi]
+  const slideAt = [];                                // [wall, face, z] of each slide's centre line (with hardware)
   const drawer = (o) => {
-    const { id, nm, fx0, fx1, z0, z1, x0, x1, lo, hi, where } = o;
+    const { id, nm, fx0, fx1, z0, z1, x0, x1, lo, hi, where, walls } = o;
     drawerFronts.push(add({ key: "drawer_front_" + id, name: "Drawer front " + nm, role: "drawerFront", material: "front",
       box: [fx0, fy0, z0, fx1, fy0 + FT, z1], thin: "y", grain: "x", notes: [styleNote] }));
     const zb0 = Math.max(z0, lo) + p.drawerGap, h = floorTo(Math.min(z1, hi) - p.drawerGap - zb0);
     if (!slide) err("The cabinet is too shallow for drawer slides (shortest " + Math.round(p.slides[0]) + " mm)");
     if (!(h >= 50)) err("Drawer " + nm + " is too short for a drawer box (fewer drawers or a taller top drawer)");
     if (!(x1 - x0 > 2 * bt + 50)) err(where + " is too narrow for a drawer box");
+    const sh = p.slideHeight, half = p.slideBodyHeight / 2;
+    if (p.hardware && !(sh - half >= -1e-9 && sh + half <= h + 1e-9))
+      err("Drawer " + nm + " is too short for a " + p.slideBodyHeight + " mm slide " + Math.round(sh * 10) / 10 + " mm up (check the slide height)");
+    if (p.hardware) { slideAt.push([walls[0], "right", zb0 + sh]); slideAt.push([walls[1], "left", zb0 + sh]); }
+    const snote = p.hardware ? ["slide centre {L:" + sh + "} up from the bottom edge"] : [];
     const L = slide, Y = yIn, grp = "drawer_" + id, gname = "Drawer box " + nm;
     const groove = [zb0 + gu, zb0 + gu + bb];
     const gnote = "groove {L:" + bb + "} x {L:" + gd + "} deep, {L:" + gu + "} up, for the bottom";
     add({ key: grp + "_side_l", group: grp, groupName: gname, name: "Drawer box side " + nm, role: "boxSide", material: "drawer",
-      box: [x0, Y, zb0, x0 + bt, Y + L, zb0 + h], thin: "x", grain: "y", notes: [gnote, "for {L:" + L + "} slides"],
+      box: [x0, Y, zb0, x0 + bt, Y + L, zb0 + h], thin: "x", grain: "y", notes: [gnote, "for {L:" + L + "} slides"].concat(snote), hw: p.hardware ? "slide" : undefined, slide: L,
       cuts: [{ box: [x0 + bt - gd, Y - 1, groove[0], x0 + bt + 1, Y + L + 1, groove[1]] }] });
     add({ key: grp + "_side_r", group: grp, groupName: gname, name: "Drawer box side " + nm, role: "boxSide", material: "drawer",
-      box: [x1 - bt, Y, zb0, x1, Y + L, zb0 + h], thin: "x", grain: "y", notes: [gnote, "for {L:" + L + "} slides"],
+      box: [x1 - bt, Y, zb0, x1, Y + L, zb0 + h], thin: "x", grain: "y", notes: [gnote, "for {L:" + L + "} slides"].concat(snote),
       cuts: [{ box: [x1 - bt - 1, Y - 1, groove[0], x1 - bt + gd, Y + L + 1, groove[1]] }] });
     add({ key: grp + "_front", group: grp, groupName: gname, name: "Drawer box front " + nm, role: "boxEnd", material: "drawer",
       box: [x0 + bt, Y, zb0, x1 - bt, Y + bt, zb0 + h], thin: "y", grain: "x", notes: [gnote],
@@ -257,7 +265,7 @@ function wwParts(p) {
   };
   if (across) {
     drawer({ id: "top", nm: "(top)", fx0: inset ? xi0 + r : edge, fx1: inset ? xi1 - r : W - edge, z0: fz1 - th, z1: fz1,
-      x0: xi0 + p.slideClearance, x1: xi1 - p.slideClearance, lo: zr + T / 2, hi: zi1, where: "The cabinet" });
+      x0: xi0 + p.slideClearance, x1: xi1 - p.slideClearance, lo: zr + T / 2, hi: zi1, where: "The cabinet", walls: [left, right] });
   }
   for (let i = 0; i < bays.length; i++) {
     const f = p.fronts[i], [b0, b1] = bays[i], tag = bays.length > 1 ? (i + 1) + "." : "";
@@ -277,7 +285,7 @@ function wwParts(p) {
       }
     };
     const bayDrawer = (j, z0, z1) => drawer({ id: (i + 1) + "_" + j, nm: tag + j, fx0, fx1, z0, z1,
-      x0: b0 + p.slideClearance, x1: b1 - p.slideClearance, lo: zi0, hi: ceil, where: "Bay " + (i + 1) });
+      x0: b0 + p.slideClearance, x1: b1 - p.slideClearance, lo: zi0, hi: ceil, where: "Bay " + (i + 1), walls: [wallLeftOf(i), wallRightOf(i)] });
     if (f.type === "doors") doorsIn(fz0, bayTop);
     else if (f.type === "drawers") {
       const fh = (bayTop - fz0 - (f.drawers - 1) * r) / f.drawers;
@@ -343,6 +351,11 @@ function wwParts(p) {
       if (topFor(n) > zi0) drill(right, W - T - 0.5, pd + 0.5, "x {L:" + pd + "} deep", topFor(n));
       divs.forEach((dv, k) => { const top = Math.max(topFor(k), topFor(k + 1)); if (top > zi0) drill(dv, dv.box[0] - 0.5, T + 1, "through (both faces)", top); });
     }
+  }
+  // where to screw the slides' cabinet members: on each side and divider face, up from the inside of the bottom
+  for (const w of [left, ...divs, right]) for (const face of ["right", "left"]) {
+    const zs = slideAt.filter((s) => s[0] === w && s[1] === face).map((s) => s[2] - zi0).sort((a, b) => a - b);
+    if (zs.length) w.notes.push("drawer slide centres " + zs.map((z) => "{L:" + z + "}").join(", ") + " up from the inside of the bottom" + (w.role === "divider" ? " (" + face + " face)" : ""));
   }
   if (p.hardware) wwHardware(p, { add, addHole, err, hinged, drawerFronts, wallLeftOf, wallRightOf, zi0, ceil, T, FT, fy0, yIn });
   const bodyCount = parts.filter((q) => !q.group).length + new Set(parts.filter((q) => q.group).map((q) => q.group)).size;
@@ -463,7 +476,7 @@ function wwCutList(cabinets, system) {
     const p = wwNormalize(c.params);
     const parts = wwParts(p);
     for (const q of parts) if (q.hw) {
-      const item = q.hw === "pull" ? "Bar pull, {L:" + p.pullSpacing + "} centres" : WW_HARDWARE[q.hw];
+      const item = q.hw === "pull" ? "Bar pull, {L:" + p.pullSpacing + "} centres" : q.hw === "slide" ? "Side-mount slide, full extension, {L:" + q.slide + "} (pair)" : WW_HARDWARE[q.hw];
       const k = c.name + "|" + item, h = hwMap.get(k);
       if (h) h.qty++; else { const row = { cabinet: c.name, item, qty: 1 }; hwMap.set(k, row); hardware.push(row); }
     }
@@ -771,9 +784,9 @@ function wwDxfFiles(cabinets, system) {
 /// <reference path="../physcad-plugin.d.ts" />
 const $ = (id) => document.getElementById(id);
 const NUMS = ["width", "height", "depth", "thickness", "dadoDepth", "backThickness", "toeKickHeight", "toeKickSetback", "dividers", "shelves",
-  "reveal", "frontThickness", "topDrawerHeight", "boxThickness", "slideClearance", "pullSpacing", "x", "y", "z", "rotation"];
+  "reveal", "frontThickness", "topDrawerHeight", "boxThickness", "slideClearance", "pullSpacing", "slideHeight", "x", "y", "z", "rotation"];
 const SEGS = ["system", "joinery", "top", "back", "shelfType", "shelfPins", "frontStyle", "topDrawerAcross", "hardware"];
-const STOCK = ["thickness", "backThickness", "dadoDepth", "toeKickHeight", "toeKickSetback", "reveal", "frontThickness", "topDrawerHeight", "boxThickness", "slideClearance", "pullSpacing"];
+const STOCK = ["thickness", "backThickness", "dadoDepth", "toeKickHeight", "toeKickSetback", "reveal", "frontThickness", "topDrawerHeight", "boxThickness", "slideClearance", "pullSpacing", "slideHeight"];
 const HIDDEN_STOCK = ["sheet", "shelfSetback", "shelfClearance", "railDepth", "boxBottom", "boxGrooveUp", "drawerGap", "boxStep", "slides", "hingeEnd", "pullEdge", "pullTop", "twoPullsOver"];
 const NO_FRONT = { type: "none", doors: 0, drawers: 3, hinge: "auto" };
 const feature = physcad.panel && physcad.panel.feature;
@@ -832,7 +845,7 @@ function rows() {
   const any = (t) => (t === "drawer" && p.topDrawerAcross) || p.fronts.some((x) => x.type === t || (t === "drawer" && (x.type === "drawers" || x.type === "drawerDoors")));
   const anyFront = p.topDrawerAcross || p.fronts.some((x) => x.type !== "none");
   $("rowReveal").hidden = !anyFront; $("rowFrontT").hidden = !anyFront; $("rowStyle").hidden = !anyFront;
-  $("hHardware").hidden = !anyFront; $("rowHardware").hidden = !anyFront; $("rowPull").hidden = !(anyFront && p.hardware);
+  $("hHardware").hidden = !anyFront; $("rowHardware").hidden = !anyFront; $("rowPull").hidden = !(anyFront && p.hardware); $("rowSlideH").hidden = !(p.hardware && any("drawer"));
   $("rowTopDrawer").hidden = !(p.topDrawerAcross || any("drawerDoors"));
   $("hDrawers").hidden = !any("drawer"); $("rowBoxT").hidden = !any("drawer"); $("rowSlide").hidden = !any("drawer");
   $("apply").textContent = physcad.tx(editId ? "Apply" : "Add");

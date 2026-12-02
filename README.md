@@ -27,10 +27,11 @@ The fronts in each bay:
 - In the panel, a drawing of the cabinet's front shows the layout as you change it: click a bay to set its fronts.
 - Overlay fronts have a reveal between them (1/8" or 3 mm) and half a reveal at the cabinet's edges, so full-overlay cabinets side by side show a full reveal. Over a divider, the fronts of the two bays meet at its centre.
 
-**Hinges and pulls** (**Hardware: Hinges and pulls**, on for new cabinets, off for older ones until you switch it on):
+**Hinges, pulls and slides** (**Hardware: Hinges, pulls, slides**, on for new cabinets, off for older ones until you switch it on):
 - **Euro cup hinges**: 35 mm cups 13 mm deep, 4 mm from the door's edge, each with two 8 mm dowel holes, and two 5 mm mounting-plate holes 12 mm deep in the side or divider, 37 mm from the front (37 mm + the door's thickness for inset doors). Hinges sit about 4" (100 mm) from each end of the door, moved to the 32 mm shelf-pin line so the plate holes line up with the pin holes. 2 hinges up to 900 mm of door, 3 to 1600 mm, 4 to 2000 mm, 5 above.
 - **Hinge side** of a single door: **Auto** (left, or right in the last of several bays), **Left** or **Right**, set bay by bay. Pairs of doors hinge on their outer edges. Hinges match the style: full overlay on a side, half overlay on a divider or in a half-overlay cabinet, inset hinges for inset doors.
 - **Bar pulls** with the hole centres you choose (3 3/4" / 128 mm to start): vertical on a door's opening edge, 1 1/2" (38 mm) in, the top hole 2 1/2" (64 mm) down; level and centred on a drawer front, or two at the quarters on fronts over 24" (600 mm). Pull holes are 5 mm, through.
+- **Side-mount drawer slides**, full-extension ball-bearing, a pair for every drawer box, at the length the box was sized for. Their centre line sits a set height up the box (**Slide height**, 1" / 25 mm to start). The cut list notes it on the box sides, and lists on each side and divider where the slides' centre lines go, measured up from the inside of the bottom (by face, on a divider). No screw holes are drilled for them.
 - The holes are cut in the boards (and so in the DXF files), plain 3D hinges and pulls show as two bodies, **Hinges** and **Pulls**, and the cut list ends with a hardware list.
 - An adjustable shelf at a hinge's height may need moving past the hinge plate.
 
@@ -52,7 +53,7 @@ Each cabinet lives in a **component of its own**, named after it ("Cabinet 1", "
 
 - **Add a cabinet:** the toolbar button (cabinet icon) opens the panel. Set it up, then press **Add**.
 - **Change a cabinet:** double-click its tile on the timeline. The model updates while you change values; **Apply** keeps the change.
-- **Cut list:** the button in the panel, or the **Cabinet cut list** command, saves a CSV. It has one row per kind of board in each cabinet: quantity, length along the grain, width, thickness, material, and notes on joinery and holes. It ends with a rough sheet count (total area + 15%, not a nesting layout) and, for cabinets with hardware, a list of hinges, mounting plates and pulls.
+- **Cut list:** the button in the panel, or the **Cabinet cut list** command, saves a CSV. It has one row per kind of board in each cabinet: quantity, length along the grain, width, thickness, material, and notes on joinery and holes. It ends with a rough sheet count (total area + 15%, not a nesting layout) and, for cabinets with hardware, a list of hinges, mounting plates, pulls and slide pairs.
 - **DXF for CNC:** the **DXF** button in the panel, or the **Cabinet DXF files (CNC)** command, asks for a folder and writes a DXF file for every board of the document's cabinets into it, each name starting with its material and thickness so they sort together (`Carcass 3-4in - Kitchen base - Left side.dxf`). Identical boards share one file, with the count in its name (`Carcass 3-4in - Kitchen base - Shelf x2.dxf`); mirror-image boards that are the same piece flipped (drawer box sides) count as identical. Each board is drawn flat, grain along X, with its most-machined face up, in inches or mm (set in the file). Layers:
   - `OUTLINE`: the cut-through outline, toe-kick notch included
   - `POCKET_<depth>`: dados, rabbets and grooves, cut from the top face

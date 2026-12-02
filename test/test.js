@@ -100,7 +100,22 @@ function hardwareRules(p, parts) {
   const fy0 = p.frontStyle === "inset" ? 0 : -FT, pinY = p.pinInset + (p.frontStyle === "inset" ? FT : 0);
   const holes = (q) => q.cuts.filter((c) => c.hole).map((c) => c.hole);
   const hw = parts.filter((q) => q.role === "hardware");
-  if (!p.hardware) { if (hw.length || parts.some((q) => (q.role === "door" || q.role === "drawerFront") && holes(q).length)) bad.push("hardware without hardware: true"); return bad; }
+  const boxSides = parts.filter((q) => q.role === "boxSide"), slides = boxSides.filter((q) => q.hw === "slide");
+  if (!p.hardware) {
+    if (hw.length || slides.length || parts.some((q) => (q.role === "door" || q.role === "drawerFront") && holes(q).length)) bad.push("hardware without hardware: true");
+    return bad;
+  }
+  // a pair of slides for every drawer box (listed once, on its left side), each centred slideHeight up its sides and noted
+  const boxes = new Set(boxSides.map((q) => q.group));
+  if (slides.length !== boxes.size || new Set(slides.map((q) => q.group)).size !== boxes.size) bad.push("not one slide pair per drawer box");
+  for (const q of boxSides) {
+    const zc = q.box[2] + p.slideHeight;
+    if (zc - p.slideBodyHeight / 2 < q.box[2] - e || zc + p.slideBodyHeight / 2 > q.box[5] + e) bad.push(q.key + ": the slide doesn't fit its side");
+    if (!q.notes.some((n) => /^slide centre /.test(n))) bad.push(q.key + " has no slide note");
+  }
+  const walls = parts.filter((q) => (q.role === "side" || q.role === "divider") && q.notes.some((n) => /drawer slide centres/.test(n)));
+  const marks = walls.reduce((a, q) => a + q.notes.filter((n) => /drawer slide centres/.test(n)).reduce((b, n) => b + (n.match(/\{L:/g) || []).length, 0), 0);
+  if (marks !== 2 * boxes.size) bad.push("slide centres noted " + marks + " times for " + boxes.size + " boxes");
   // no two holes in one board overlap (a merged hole is one hole)
   for (const q of parts) {
     const hs = holes(q);
@@ -325,7 +340,8 @@ for (const [bad, msg] of [
   [{ hardware: true, width: 600, dividers: 2, toeKickHeight: 0, fronts: [{ type: "doors", doors: 2 }] }, "too narrow for hinges and a pull"],
   [{ hardware: true, pullSpacing: 700, fronts: [{ type: "doors" }] }, "too short for their pull"],
   [{ hardware: true, pullSpacing: 600, fronts: [{ type: "drawers" }] }, "too small for its pull"],
-]) { let t = null; try { ctx.wwParts(ctx.wwNormalize(bad)); } catch (e) { t = e.message; } ok(t && (!/hinge|pull/.test(msg) || t.includes(msg)), msg + " should be refused, got " + t); }
+  [{ hardware: true, slideHeight: 400, fronts: [{ type: "drawers", drawers: 3 }] }, "too short for a 45 mm slide"],
+]) { let t = null; try { ctx.wwParts(ctx.wwNormalize(bad)); } catch (e) { t = e.message; } ok(t && (!/hinge|pull|45 mm slide/.test(msg) || t.includes(msg)), msg + " should be refused, got " + t); }
 // hinges and pulls, worked by hand. 54" base (toe kick 4", 3/4" stock), drawer across, bays: drawer over door | 4 drawers | door.
 // The shelf-pin line starts 4 3/4" + 64 mm = 184.65 mm up, so hinge cups sit at 200.65 + 32k mm (plate holes 16 mm either side).
 // Door 1.1 runs 4 1/16"..22 3/16": 4" in from each end is 8 1/16" and 18 3/16", nearest on the line 200.65 (7.8996") and 456.65 mm (17.9783").
@@ -350,7 +366,15 @@ for (const [bad, msg] of [
   const plate = holes(get("side_l"), 5).filter((h) => Math.abs(h.at[1] - 37) < 1e-6 && Math.abs(h.at[2] - (200.65 - 16)) < 1e-6);
   ok(plate.length === 1 && Math.abs(plate[0].a0 - (19.05 - 12)) < 1e-6 && Math.abs(plate[0].len - 12.5) < 1e-6, "door 1.1 plate hole in the left side");
   const hw = ctx.wwCutList([{ name: "KB", params: p }], "imperial").hardware.map((r) => r.item + " x" + r.qty).join("; ");
-  ok(hw === "Hinge, full overlay, 35 mm cup x4; Hinge mounting plate x4; Bar pull, 3 3/4\" centres x9", "hardware list: " + hw);
+  ok(hw === "Side-mount slide, full extension, 22\" (pair) x6; Hinge, full overlay, 35 mm cup x4; Hinge mounting plate x4; Bar pull, 3 3/4\" centres x9", "hardware list: " + hw);
+  // slide centres, up from the inside of the bottom (120.65 mm); boxes start 1/2" over their front (or the shelf)
+  // front 1.1: bay top 719.1375 - 152.4 = 566.7375; box 579.4375; slide 604.8375 -> 484.1875 = 19 1/16" up.
+  // top drawer: shelf top 730.25 + 12.7 = 742.95; slide 768.35 -> 647.7 = 25 1/2" up. Bottom drawer of bay 2: 1 1/2" up.
+  const rowsKB = ctx.wwCutList([{ name: "KB", params: p }], "imperial").rows;
+  const notesOf = (part) => rowsKB.filter((r) => r.part === part).map((r) => r.notes).join(" / ");
+  ok(/drawer slide centres 19 1\/16", 25 1\/2" up from the inside of the bottom/.test(notesOf("Side")), "left side's slide centres: " + notesOf("Side"));
+  ok(/drawer slide centres 1 1\/2", 6 29\/32", 13", 19 3\/32" up from the inside of the bottom \(right face\)/.test(notesOf("Divider")), "divider 1's slide centres: " + notesOf("Divider"));
+  ok(/slide centre 1" up from the bottom edge/.test(notesOf("Drawer box side")), "box sides: slide 1\" up");
   const csv = ctx.wwCutListCsv(ctx.wwCutList([{ name: "KB", params: p }], "imperial"), "imperial");
   ok(/"Cabinet","Hardware","Qty"/.test(csv) && /"KB","Hinge mounting plate","4"/.test(csv), "hardware table in the CSV");
   ok(!ctx.wwCutList([{ name: "KB", params: p }], "imperial").rows.some((r) => r.role === "hardware"), "hardware isn't in the cut list");

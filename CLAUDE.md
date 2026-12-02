@@ -46,6 +46,7 @@ A PhysCAD plugin (id `com.tredway.woodwork`, apiVersion 1) that adds a **cabinet
 - DXF: `wwFlat` lays a board flat (grain along X, the face with the most machining up, mirrored as needed so it's seen from that face); `wwTurn` turns it half a turn; files keep whichever way round sorts first, so mirror-image boards that are the same piece flipped share a file. `wwLoops` traces outlines on a grid of the cut edges; round coordinates to 1e-6 mm (not 1e-3: 1/16" sizes end in ...75), or slivers between grid lines a hair apart lose whole pockets (this happened, see the test).
 - Left and right carcass sides are true mirror parts (notch at the front, rabbet at the back), so they get a file each.
 - Hardware (`hardware: true`; chosen by Clint: Euro cup hinges, bar pulls with chosen spacing, door pulls near the top; output holes + DXF layers + hardware list + simple 3D). `wwHardware` runs after the fronts. Hinge cups snap to `zi0 + pinMargin + 16 + 32k` so the plate holes (±16 mm) land on the shelf-pin line at `pinInset`; plate holes on the same line and size as a pin hole merge into it (`addHole`). Hinge side per bay `fronts[i].hinge` auto|left|right (auto: left, right in the last of several bays); pairs hinge on their outer edges. Hinged on a divider = half overlay, on a side = full (separate rows in the hardware list). Pulls on the opening edge. On for new cabinets (addCabinet and the panel), off for saved ones (same pattern as fronts). 3D hardware is role `hardware` in two grouped bodies, Hinges and Pulls; it is left out of the cut list, DXF and board checks.
+- Slides (chosen by Clint: hardware list only, fixed height up from the box bottom, full-extension ball-bearing): with `hardware`, each drawer box's left side carries `hw: "slide"` and `slide: L` (one row per pair in the list); box sides note `slideHeight`; walls note the slides' centre lines up from the inside of the bottom (`slideAt` in `drawer()`, by face on dividers). No 3D slides and no screw holes. Refused when a 45 mm slide (`slideBodyHeight`) doesn't fit the box side at that height.
 - Holes are `{hole: {ax, a0, len, at: [x, y, z], d}}` (any axis); `wwFlat` and the tests use that form.
 
 ## History
@@ -58,6 +59,8 @@ A PhysCAD plugin (id `com.tredway.woodwork`, apiVersion 1) that adds a **cabinet
 - **2026-12-02, 0.5.0** (`56f546d`, released): hinges and pulls (above). Tests: hardware variant of every case (1728), rules for hinge counts, cup and plate positions on the pin line, pull spacing and edges, no overlapping holes, hardware bodies clear of the carcass; exact hand-checked Kitchen base values; refusals; panel test for the Hardware switch, pull centres and hinge side; mutation-checked. Checked in PhysCAD: Kitchen base with hardware, door volume and a plate hole match by hand.
 
 - **2026-12-02, 0.6.0** (released): inset and half-overlay fronts (`frontStyle`). Tests: every case in all three styles (5184), style-aware outline/reveal rules, hand-checked sizes, 9 mutants caught; the panel test caught inset hinges missing from the front view.
+
+- **2026-12-02** (not released): side-mount slides in the hardware list, with install notes on box sides and walls; Slide height in the panel. Tests: slide rules on every case, hand-checked notes for Kitchen base, refusal, 6 mutants caught.
 
 ## Ideas not started
 
