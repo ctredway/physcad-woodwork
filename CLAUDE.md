@@ -1,0 +1,52 @@
+# Woodwork: notes for working on this project
+
+A PhysCAD plugin (id `com.tredway.woodwork`, apiVersion 1) that adds a **cabinet** timeline feature: carcass, shelves, fronts, drawer boxes and a CSV cut list, in imperial or metric. Public repo: https://github.com/ctredway/physcad-woodwork (branch `main`). MIT.
+
+## Layout
+
+- `src/core.js`: all the maths, pure JS, no PhysCAD. `WW_SYSTEMS` (stock per unit system), `WW_COMMON` (defaults), `wwNormalize` (fills and clamps settings, one `fronts` entry per bay), `wwParts` (every board as a box with cuts; throws a plain message when a layout can't be made), cut list (`wwCutList`, `wwCutListCsv`, `wwFormat`), bodies (`wwSolid`, `wwBodies`: a drawer box's parts are unioned into one body).
+- `src/build.js`: the feature's `build(params, api)`.
+- `src/main.js`: commands (Worker): `addCabinet`, `updateCabinet`, `organize`, `listCabinets`, `cutList`, `setUnits`, `open` + toolbar button. `PARAMS_SCHEMA` is what the AI sees.
+- `src/panel.js` + `panel.html`: the panel (PhysCAD UI kit: `pc-row`, `pc-number` in mm, `pc-segmented`). The front view (SVG) is drawn in `draw()`; clicking a bay calls `selectBay(i)`.
+- Root `build-cabinet.js`, `main.js`, `panel.js` are **generated**: `node tools/bundle.js` prepends `src/core.js` to each (PhysCAD scripts can't import). Never edit them by hand.
+- `tools/package.js` packs only the runtime files into `dist/woodwork-<version>.physcadplugin` (dist is git-ignored). `plugin.json` `devIgnore` keeps src/tools/test/dist/*.md out of dev loads.
+- `physcad-plugin.d.ts`: the plugin API types (copied out of PhysCAD's app.asar; not published on the web).
+
+## Workflow
+
+1. Edit `src/`, then `node tools/bundle.js`.
+2. `node test/test.js`: runs everything (864 setting combinations with overlap + layout rules, hand-checked exact sizes, cut-list rows, refusals) and `test/panel.test.js` (the real panel.js on a stand-in DOM). Keep it passing; when changing sizes on purpose, re-check the numbers by hand and update the comments that explain them.
+3. In PhysCAD the plugin is dev-loaded from this folder and reloads on file changes.
+4. Release: bump `version` in plugin.json, `node tools/package.js`, then `gh release create vX.Y.Z dist/woodwork-X.Y.Z.physcadplugin --title "Woodwork X.Y.Z" --notes-file ...` (notes: Install / New / Fixed / Not yet, like v0.3.0).
+
+## Rules Clint has set
+
+- Commit or push only when asked. Ask before saving any PhysCAD document.
+- Test in PhysCAD only in a scratch "Untitled" document, never in Clint's Echo loader documents (EchoAssembly_v4_Cup_Spindle, TopPlate_PhysCAD, FeedCup_PhysCAD). `plugins_run` acts on the **front tab**: check `tab_list` before every run; `tab_switch` takes `{id}`.
+- Ask design questions before big features (he chose the options below).
+
+## Gotchas
+
+- git `autocrlf` is on: after a bundle with no real change the generated files show as modified (line endings only); `git checkout -- build-cabinet.js main.js panel.js` clears it.
+- Dev reloads (and sometimes opening a panel) reload the PhysCAD window, which can switch off "Offer its commands to the AI" for the plugin; Clint turns it back on.
+- Build body ids: the first body is `<feature>`, the others `<feature>.<key>`. At most 100 bodies per cabinet (drawer boxes count once).
+- Components: a cabinet goes in a component of its own. Its feature tile is moved there with `timeline.edit {component}` (moving bodies alone doesn't stick: boards an edit adds land back in the old component). Inactive components show faded.
+- `view_capture` shows only the viewport, not plugin panels. To see the panel's front view, render it outside PhysCAD (e.g. headless Edge `--screenshot` on a page with the SVG).
+- Bash heredocs with lots of quotes sometimes fail ("unexpected EOF"); write a script file instead.
+
+## Design decisions
+
+- Fronts: full overlay slabs, chosen per bay (`fronts[i] = {type: none|doors|drawers|drawerDoors, doors: 0 auto|1|2, drawers: 1..8}`). Reveal between fronts, half a reveal at the cabinet edges; over a divider two bays' fronts meet at its centre. Auto doors: 2 when the bay's front is wider than 620 mm.
+- Drawer boxes: simple box for side-mount slides (sides/front/back, bottom in a groove), as deep as the longest standard slide that fits; each box fills its opening less `drawerGap` above and below, so top and bottom boxes of a bank are shorter than the middle ones (on purpose). No hardware yet.
+- `topDrawerAcross`: one full-width drawer on a fixed **Drawer shelf** centred on the reveal under its front; dividers stop at the shelf (dadoed into it with dado joints); bays' fronts, shelves and boxes stay below.
+- Panel: a clickable front view replaced the old Bay number field.
+- New cabinets default to doors (`fronts` undefined); cabinets saved without fronts stay without.
+
+## History
+
+- **2026-12-02, 0.2.0** (`059067f`, released): cabinet carcass feature (sides with toe-kick notch, bottom, top panel/rails/open, back inset/overlay/none, toe kick, dividers into equal bays, fixed or adjustable shelves with 5 mm pin holes), butt or dado joints, imperial/metric stock, CSV cut list with sheet estimate; each cabinet in its own component; renaming follows to the component and its tile; "Cabinets into components" command.
+- **2026-12-02, 0.3.0** (`11b5be3`, released): doors and drawers per bay, drawer boxes, cut-list materials for fronts and boxes; drawer across the top on a drawer shelf; clickable front view in the panel; fix: a new cabinet made while a cabinet's component was active went inside it (faded), now beside it; tests grown to layout rules, exact sizes and a panel test.
+
+## Ideas not started
+
+From the README's Planned list: inset and half-overlay fronts; hinges and pulls; undermount slides.
