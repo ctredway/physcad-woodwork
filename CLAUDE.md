@@ -57,7 +57,7 @@ A PhysCAD plugin (id `com.tredway.woodwork`, apiVersion 1) that adds a **cabinet
 
 - **2026-12-02, 0.5.0** (`56f546d`, released): hinges and pulls (above). Tests: hardware variant of every case (1728), rules for hinge counts, cup and plate positions on the pin line, pull spacing and edges, no overlapping holes, hardware bodies clear of the carcass; exact hand-checked Kitchen base values; refusals; panel test for the Hardware switch, pull centres and hinge side; mutation-checked. Checked in PhysCAD: Kitchen base with hardware, door volume and a plate hole match by hand.
 
-- **2026-12-02** (not released): inset and half-overlay fronts (`frontStyle`). Tests: every case in all three styles (5184), style-aware outline/reveal rules, hand-checked sizes, 9 mutants caught; the panel test caught inset hinges missing from the front view.
+- **2026-12-02, 0.6.0** (released): inset and half-overlay fronts (`frontStyle`). Tests: every case in all three styles (5184), style-aware outline/reveal rules, hand-checked sizes, 9 mutants caught; the panel test caught inset hinges missing from the front view.
 
 ## Ideas not started
 
