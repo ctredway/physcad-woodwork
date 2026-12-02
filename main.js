@@ -434,6 +434,208 @@ function wwListName(q) {
   return q.name.replace(/ [0-9.]+$/, "").trim();
 }
 
+// ---- DXF for CNC: each board flat, grain along X, its most-machined face up.
+// Layers: OUTLINE (cut through), POCKET_<depth> (dados, rabbets, grooves), DRILL_<dia>_<depth> or _THRU (holes);
+// machining on the other face goes on the same layers ending _B, drawn as seen from the top face.
+
+/** Closed outlines (each a list of [x, y]) of the cells of a grid where inside(cx, cy) is true. */
+function wwLoops(xs, ys, inside) {
+  // grid lines closer than 1e-6 mm are one line (else a sliver cell's corners look straight and its loop is lost)
+  const one = (a) => [...new Set(a.map((v) => Math.round(v * 1e6) / 1e6 + 0))].sort((p, q) => p - q);
+  xs = one(xs); ys = one(ys);
+  const k6 = (v) => (Math.abs(v) < 5e-7 ? 0 : v).toFixed(6);   // -0.0000001 is 0
+  const key = (x, y) => k6(x) + "," + k6(y);
+  const next = new Map();               // boundary edges, counter-clockwise around the filled cells
+  const edge = (a, b) => { const k = key(a[0], a[1]); if (!next.has(k)) next.set(k, []); next.get(k).push(b); };
+  const nx = xs.length - 1, ny = ys.length - 1;
+  const fill = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny && inside((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2);
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+    if (!fill(i, j)) continue;
+    const x0 = xs[i], x1 = xs[i + 1], y0 = ys[j], y1 = ys[j + 1];
+    if (!fill(i, j - 1)) edge([x0, y0], [x1, y0]);
+    if (!fill(i + 1, j)) edge([x1, y0], [x1, y1]);
+    if (!fill(i, j + 1)) edge([x1, y1], [x0, y1]);
+    if (!fill(i - 1, j)) edge([x0, y1], [x0, y0]);
+  }
+  const loops = [];
+  for (const [k0, outs] of next) {
+    while (outs.length) {
+      const start = k0.split(",").map(Number), pts = [start];
+      let p = outs.pop();
+      while (key(p[0], p[1]) !== k0) {
+        pts.push(p);
+        const o = next.get(key(p[0], p[1]));
+        if (!o || !o.length) break;
+        p = o.pop();
+      }
+      // drop the points in the middle of straight runs
+      const out = pts.filter((q, i) => {
+        const a = pts[(i + pts.length - 1) % pts.length], c = pts[(i + 1) % pts.length];
+        return Math.abs((q[0] - a[0]) * (c[1] - q[1]) - (q[1] - a[1]) * (c[0] - q[0])) > 1e-9;
+      });
+      if (out.length >= 3) loops.push(out);
+    }
+  }
+  return loops;
+}
+
+/**
+ * A board laid flat for machining: its size (u along the grain, v across), the outline, pockets and holes,
+ * each pocket and hole with its depth and the face it's cut from ("A" up, "B" the other).
+ */
+function wwFlat(q) {
+  const A = { x: 0, y: 1, z: 2 }, t = A[q.thin], g = A[q.grain] !== t ? A[q.grain] : [0, 1, 2].find((k) => k !== t);
+  const o = [0, 1, 2].find((k) => k !== t && k !== g), b = q.box, e = 1e-6;
+  const r3 = (v) => Math.round(v * 1e6) / 1e6; // 19.049999999999955 and 19.05 are the same board
+  const T = r3(b[t + 3] - b[t]), Lu = r3(b[g + 3] - b[g]), Lv = r3(b[o + 3] - b[o]);
+  const through = [], cuts = []; // cuts: { rect:[u0,v0,u1,v1] | hole:{u,v,d}, depth, side: "lo"|"hi" }
+  for (const c of q.cuts) {
+    if (c.box) {
+      const k = c.box;
+      const u0 = Math.max(k[g], b[g]) - b[g], u1 = Math.min(k[g + 3], b[g + 3]) - b[g];
+      const v0 = Math.max(k[o], b[o]) - b[o], v1 = Math.min(k[o + 3], b[o + 3]) - b[o];
+      const t0 = Math.max(k[t], b[t]), t1 = Math.min(k[t + 3], b[t + 3]);
+      if (!(u1 - u0 > e && v1 - v0 > e && t1 - t0 > e)) continue;
+      const rect = [r3(u0), r3(v0), r3(u1), r3(v1)];
+      if (t0 <= b[t] + e && t1 >= b[t + 3] - e) through.push(rect);
+      else if (t0 <= b[t] + e) cuts.push({ rect, depth: r3(t1 - b[t]), side: "lo" });
+      else if (t1 >= b[t + 3] - e) cuts.push({ rect, depth: r3(b[t + 3] - t0), side: "hi" });
+    } else if (c.hole) { // holes run along x
+      const h = c.hole;
+      if (t !== 0) continue;
+      const t0 = Math.max(h.x0, b[0]), t1 = Math.min(h.x0 + h.len, b[3]);
+      if (!(t1 - t0 > e)) continue;
+      const hole = { u: r3([0, h.y, h.z][g] - b[g]), v: r3([0, h.y, h.z][o] - b[o]), d: h.d };
+      if (t0 <= b[t] + e && t1 >= b[t + 3] - e) cuts.push({ hole, depth: T, side: "lo", thru: true });
+      else cuts.push({ hole, depth: r3(t0 <= b[t] + e ? t1 - b[t] : b[t + 3] - t0), side: t0 <= b[t] + e ? "lo" : "hi" });
+    }
+  }
+  // face A: the side with the most machining (by area); through holes count for neither
+  const area = (s) => cuts.filter((c) => c.side === s && !c.thru).reduce((a, c) => a + (c.rect ? (c.rect[2] - c.rect[0]) * (c.rect[3] - c.rect[1]) : Math.PI * c.hole.d * c.hole.d / 4), 0);
+  const top = area("lo") > area("hi") + e ? "lo" : "hi";
+  // seen from face A: mirror v when (grain, across) don't turn toward A by the right-hand rule
+  const cyc = (g + 1) % 3 === o ? 1 : -1, mirror = (top === "hi" ? cyc : -cyc) < 0;
+  const V = (v) => r3(mirror ? Lv - v : v);
+  const flipRect = (r) => [r[0], Math.min(V(r[1]), V(r[3])), r[2], Math.max(V(r[1]), V(r[3]))];
+  return {
+    length: Lu, width: Lv, thickness: T, through: through.map(flipRect),
+    cuts: cuts.map((c) => Object.assign({}, c, { face: c.thru || c.side === top ? "A" : "B", rect: c.rect && flipRect(c.rect), hole: c.hole && Object.assign({}, c.hole, { v: V(c.hole.v) }) })),
+  };
+}
+
+/** A number for a layer name or a file: mm to 2 places, or inches to 4. */
+function wwDxfNum(mm, system) {
+  const v = system === "imperial" ? mm / 25.4 : mm;
+  return String(Math.round(v * (system === "imperial" ? 10000 : 100)) / (system === "imperial" ? 10000 : 100)) + (system === "imperial" ? "in" : "mm");
+}
+
+/** The layers of a flat board, { name: { loops: [[x, y]...] , circles: [{x, y, r}] } }, in mm. */
+function wwDxfLayers(f, system) {
+  const layers = {};
+  const layer = (n) => (layers[n] = layers[n] || { loops: [], circles: [] });
+  const grid = (rects, extra) => {
+    const xs = new Set([0, f.length]), ys = new Set([0, f.width]);
+    for (const r of rects.concat(extra || [])) { xs.add(r[0]); xs.add(r[2]); ys.add(r[1]); ys.add(r[3]); }
+    return [[...xs].sort((a, b) => a - b), [...ys].sort((a, b) => a - b)];
+  };
+  const inR = (r, x, y) => x > r[0] && x < r[2] && y > r[1] && y < r[3];
+  {
+    const [xs, ys] = grid(f.through);
+    layer("OUTLINE").loops.push(...wwLoops(xs, ys, (x, y) => !f.through.some((r) => inR(r, x, y))));
+  }
+  const pockets = new Map();
+  for (const c of f.cuts) {
+    if (c.rect) {
+      const n = "POCKET_" + wwDxfNum(c.depth, system) + (c.face === "B" ? "_B" : "");
+      if (!pockets.has(n)) pockets.set(n, []);
+      pockets.get(n).push(c.rect);
+    } else {
+      const n = "DRILL_D" + wwDxfNum(c.hole.d, system) + "_" + (c.thru ? "THRU" : wwDxfNum(c.depth, system)) + (c.face === "B" ? "_B" : "");
+      layer(n).circles.push({ x: c.hole.u, y: c.hole.v, r: c.hole.d / 2 });
+    }
+  }
+  for (const [n, rects] of pockets) {
+    const [xs, ys] = grid(rects);
+    // only the board's own area: a pocket runs off the board's edge where the outline is
+    layer(n).loops.push(...wwLoops(xs, ys, (x, y) => rects.some((r) => inR(r, x, y)) && !f.through.some((r) => inR(r, x, y))));
+  }
+  return layers;
+}
+
+/** DXF (R12, the widest read) text of a board's layers, in the system's units. */
+function wwDxfText(layers, system) {
+  const s = system === "imperial" ? 1 / 25.4 : 1, n = (v) => String(Math.round(v * s * 1e6) / 1e6);
+  const out = [];
+  const w = (code, v) => out.push(String(code), String(v));
+  const names = Object.keys(layers).sort((a, b) => (a === "OUTLINE" ? -1 : b === "OUTLINE" ? 1 : a < b ? -1 : 1));
+  w(0, "SECTION"); w(2, "HEADER"); w(9, "$ACADVER"); w(1, "AC1009"); w(9, "$INSUNITS"); w(70, system === "imperial" ? 1 : 4); w(0, "ENDSEC");
+  w(0, "SECTION"); w(2, "TABLES"); w(0, "TABLE"); w(2, "LAYER"); w(70, names.length);
+  names.forEach((nm, i) => { w(0, "LAYER"); w(2, nm); w(70, 0); w(62, nm === "OUTLINE" ? 7 : nm.startsWith("POCKET") ? 1 + (i % 5) : 5); w(6, "CONTINUOUS"); });
+  w(0, "ENDTAB"); w(0, "ENDSEC");
+  w(0, "SECTION"); w(2, "ENTITIES");
+  for (const nm of names) {
+    for (const loop of layers[nm].loops) {
+      w(0, "POLYLINE"); w(8, nm); w(66, 1); w(10, 0); w(20, 0); w(30, 0); w(70, 1);
+      for (const p of loop) { w(0, "VERTEX"); w(8, nm); w(10, n(p[0])); w(20, n(p[1])); w(30, 0); }
+      w(0, "SEQEND"); w(8, nm);
+    }
+    for (const c of layers[nm].circles) { w(0, "CIRCLE"); w(8, nm); w(10, n(c.x)); w(20, n(c.y)); w(30, 0); w(40, n(c.r)); }
+  }
+  w(0, "ENDSEC"); w(0, "EOF");
+  return out.join("\r\n") + "\r\n";
+}
+
+/** The same board turned half a turn on the bench (same face up, grain still along X). */
+function wwTurn(f) {
+  const n = (v) => Math.round(v * 1e6) / 1e6;
+  const R = (r) => [n(f.length - r[2]), n(f.width - r[3]), n(f.length - r[0]), n(f.width - r[1])];
+  return Object.assign({}, f, {
+    through: f.through.map(R),
+    cuts: f.cuts.map((c) => Object.assign({}, c, { rect: c.rect && R(c.rect), hole: c.hole && Object.assign({}, c.hole, { u: n(f.length - c.hole.u), v: n(f.width - c.hole.v) }) })),
+  });
+}
+
+/** A name safe for a file or folder. */
+function wwFileName(s) { return String(s).replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").replace(/\s+/g, " ").trim(); }
+
+/**
+ * The DXF files of several cabinets ([{ name, params }]): one per distinct board (identical boards share
+ * one, its count in the name), in a folder per material and thickness. Returns [{ folder, name, qty, text, boards }].
+ */
+function wwDxfFiles(cabinets, system) {
+  const files = [], used = new Set(); // names taken, across all the cabinets
+  for (const c of cabinets) {
+    const groups = new Map();
+    for (const q of wwParts(wwNormalize(c.params))) {
+      // of the two ways round, the one whose file sorts first: mirror-image boards (left and right) then match
+      const f0 = wwFlat(q), t0 = wwDxfText(wwDxfLayers(f0, system), system), f1 = wwTurn(f0), t1 = wwDxfText(wwDxfLayers(f1, system), system);
+      const [f, text] = t1 < t0 ? [f1, t1] : [f0, t0];
+      const folder = wwFileName((WW_MATERIALS[q.material] || "Carcass") + " " + wwFormat(f.thickness, system).replace(/"/g, "in").replace(/\//g, "-").replace(/ mm$/, "mm"));
+      const k = folder + "|" + wwListName(q) + "|" + text;
+      if (!groups.has(k)) groups.set(k, { folder, list: wwListName(q), names: [], qty: 0, text, size: f });
+      groups.get(k).qty++; groups.get(k).names.push(q.name);
+    }
+    const byList = new Map();
+    for (const gr of groups.values()) byList.set(gr.folder + "|" + gr.list, (byList.get(gr.folder + "|" + gr.list) || 0) + 1);
+    for (const gr of groups.values()) {
+      // the list name when it's the only file of that name; else the boards' own numbers ("Drawer front 2.1+2.2")
+      let label = gr.list;
+      if (byList.get(gr.folder + "|" + gr.list) > 1) {
+        const names = [...new Set(gr.names)];
+        const tails = names.every((s) => s.startsWith(gr.list + " ")) ? names.map((s) => s.slice(gr.list.length + 1)) : null;
+        label = tails ? gr.list + " " + (tails.length <= 4 ? tails.join("+") : tails[0] + "-" + tails[tails.length - 1])
+          : names.length <= 2 ? names.join(" + ") : names[0];
+      }
+      let base = wwFileName(c.name + " - " + label + (gr.qty > 1 ? " x" + gr.qty : ""));
+      let name = base + ".dxf";
+      for (let k = 2; used.has(gr.folder + "/" + name); k++) name = base + " (" + k + ").dxf";
+      used.add(gr.folder + "/" + name);
+      files.push({ folder: gr.folder, name, qty: gr.qty, text: gr.text, length: gr.size.length, width: gr.size.width, thickness: gr.size.thickness });
+    }
+  }
+  return files;
+}
+
 // Woodwork's main script (a Worker): commands for the palette, toolbar, panel and AI.
 /// <reference path="../physcad-plugin.d.ts" />
 
@@ -641,6 +843,35 @@ physcad.commands.register({
       rows: cl.rows.map((r) => ({ cabinet: r.cabinet, part: r.part, qty: r.qty, length: wwFormat(r.length, system), width: wwFormat(r.width, system), thickness: wwFormat(r.thickness, system), material: r.material, notes: r.notes })),
       sheets: cl.sheets.map((s) => ({ stock: s.stock, sheets: s.sheets })),
     };
+  },
+});
+
+physcad.commands.register({
+  id: "exportDxf",
+  title: "Cabinet DXF files (CNC)",
+  description: "Write a DXF file for every board of the cabinets into a folder the person picks, for CNC: each board flat, grain along X, its most-machined face up. Layers: OUTLINE (cut through), POCKET_<depth> (dados, rabbets, grooves), DRILL_D<dia>_<depth|THRU> (shelf-pin holes); machining on the other face on the same layers ending _B. Identical boards share one file, its count in the name (x2); every file goes in the picked folder, named for its material and thickness first (\"Carcass 3-4in - Kitchen base - Left side.dxf\"). system: imperial (inches) or metric (mm); default the cabinets' own. ids: only these cabinets.",
+  params: { type: "object", properties: { system: { type: "string", enum: ["imperial", "metric"] }, ids: { type: "array", items: { type: "string" } } }, additionalProperties: false },
+  async run({ system, ids } = {}) {
+    let fs = (await physcad.features.list()).filter((f) => f.kind === "cabinet" && !f.suppressed);
+    if (ids && ids.length) fs = fs.filter((f) => ids.includes(f.id));
+    if (!fs.length) throw new Error(physcad.tx("There are no cabinets in this document"));
+    if (!system) {
+      const own = [...new Set(fs.map((f) => wwNormalize(f.params).system))];
+      system = own.length === 1 ? own[0] : await wwSystem();
+    }
+    const files = wwDxfFiles(fs.map((f) => ({ name: f.name, params: f.params })), system);
+    const folder = await physcad.files.pickFolder();
+    if (!folder) return { cancelled: true };
+    // all in the picked folder, the material first in each name (plugins can't make subfolders)
+    const sep = folder.includes("\\") ? "\\" : "/", written = [];
+    for (const f of files) {
+      const path = folder + sep + f.folder + " - " + f.name;
+      await physcad.files.write(path, f.text);
+      written.push({ path, qty: f.qty });
+    }
+    const boards = files.reduce((a, f) => a + f.qty, 0);
+    await physcad.ui.toast(physcad.tx("{0} DXF files written ({1} boards)", files.length, boards), "success");
+    return { folder, system, files: written, boards };
   },
 });
 

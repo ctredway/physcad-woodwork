@@ -41,6 +41,12 @@ Each cabinet lives in a **component of its own**, named after it ("Cabinet 1", "
 - **Add a cabinet:** the toolbar button (cabinet icon) opens the panel. Set it up, then press **Add**.
 - **Change a cabinet:** double-click its tile on the timeline. The model updates while you change values; **Apply** keeps the change.
 - **Cut list:** the button in the panel, or the **Cabinet cut list** command, saves a CSV. It has one row per kind of board in each cabinet: quantity, length along the grain, width, thickness, material, and notes on joinery and pin holes. It ends with a rough sheet count: total area + 15%, not a nesting layout.
+- **DXF for CNC:** the **DXF** button in the panel, or the **Cabinet DXF files (CNC)** command, asks for a folder and writes a DXF file for every board of the document's cabinets into it, each name starting with its material and thickness so they sort together (`Carcass 3-4in - Kitchen base - Left side.dxf`). Identical boards share one file, with the count in its name (`Carcass 3-4in - Kitchen base - Shelf x2.dxf`); mirror-image boards that are the same piece flipped (drawer box sides) count as identical. Each board is drawn flat, grain along X, with its most-machined face up, in inches or mm (set in the file). Layers:
+  - `OUTLINE`: the cut-through outline, toe-kick notch included
+  - `POCKET_<depth>`: dados, rabbets and grooves, cut from the top face
+  - `DRILL_D<diameter>_<depth>` or `_THRU`: shelf-pin holes
+  - the same names ending `_B`: machining on the other face (both faces of a divider with fixed shelves), drawn as seen from the top
+  Pockets that run off the board's edge are drawn to that edge. Files are DXF R12 (lines in closed polylines and circles), which any CAM program reads.
 
 **Commands** (palette, and AI when "Offer its commands to the AI" is on):
 - `addCabinet {params, name?, ownComponent?}`
@@ -48,6 +54,7 @@ Each cabinet lives in a **component of its own**, named after it ("Cabinet 1", "
 - `organize`
 - `listCabinets`
 - `cutList {system?, save?, ids?}`
+- `exportDxf {system?, ids?}`
 - `setUnits {system}`
 - `open`
 
@@ -75,6 +82,7 @@ What `test/test.js` checks:
 - **Layout rules** on every combination: fronts stay inside the cabinet's outline with a full reveal between any two; every drawer front has a box of 5 parts inside the carcass, on a standard slide length that fits; with a drawer across, its shelf is centred under its front and nothing of the bays reaches above it.
 - **Exact sizes**, worked out by hand: a 24" drawer-over-doors base, a 36" base with a drawer across (butt and dado) and a 600 mm drawer bank; plus cut-list rows and sheets.
 - **Refusals:** layouts that can't be made (too narrow, too many dividers, shelves or drawers, too shallow for slides, too short for a drawer across) give a message.
+- **DXF files** (read back with `test/dxf-read.js`, a reader of its own): on every combination each file reads as DXF R12 in the right units, has one closed outline the board's size, keeps its pockets and holes on the board and shallower than it, every board is in exactly one file, names don't clash; and each board's **volume worked out from its DXF alone** (outline x thickness, less every pocket and hole at its layer's depth) matches the board's real volume. A left side is checked against PhysCAD's own DXF export of that face.
 - **The panel** (`test/panel.test.js`, on a stand-in page): the front view draws the bays and fronts; clicking a bay picks it and shows its settings; each bay keeps its own fronts; open bays show their shelves; bays can still be picked when the layout doesn't fit; "Same for every bay"; fewer dividers.
 
 **Check by hand in PhysCAD** before a release (the tests can't reach PhysCAD):

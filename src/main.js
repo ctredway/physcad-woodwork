@@ -209,6 +209,35 @@ physcad.commands.register({
 });
 
 physcad.commands.register({
+  id: "exportDxf",
+  title: "Cabinet DXF files (CNC)",
+  description: "Write a DXF file for every board of the cabinets into a folder the person picks, for CNC: each board flat, grain along X, its most-machined face up. Layers: OUTLINE (cut through), POCKET_<depth> (dados, rabbets, grooves), DRILL_D<dia>_<depth|THRU> (shelf-pin holes); machining on the other face on the same layers ending _B. Identical boards share one file, its count in the name (x2); every file goes in the picked folder, named for its material and thickness first (\"Carcass 3-4in - Kitchen base - Left side.dxf\"). system: imperial (inches) or metric (mm); default the cabinets' own. ids: only these cabinets.",
+  params: { type: "object", properties: { system: { type: "string", enum: ["imperial", "metric"] }, ids: { type: "array", items: { type: "string" } } }, additionalProperties: false },
+  async run({ system, ids } = {}) {
+    let fs = (await physcad.features.list()).filter((f) => f.kind === "cabinet" && !f.suppressed);
+    if (ids && ids.length) fs = fs.filter((f) => ids.includes(f.id));
+    if (!fs.length) throw new Error(physcad.tx("There are no cabinets in this document"));
+    if (!system) {
+      const own = [...new Set(fs.map((f) => wwNormalize(f.params).system))];
+      system = own.length === 1 ? own[0] : await wwSystem();
+    }
+    const files = wwDxfFiles(fs.map((f) => ({ name: f.name, params: f.params })), system);
+    const folder = await physcad.files.pickFolder();
+    if (!folder) return { cancelled: true };
+    // all in the picked folder, the material first in each name (plugins can't make subfolders)
+    const sep = folder.includes("\\") ? "\\" : "/", written = [];
+    for (const f of files) {
+      const path = folder + sep + f.folder + " - " + f.name;
+      await physcad.files.write(path, f.text);
+      written.push({ path, qty: f.qty });
+    }
+    const boards = files.reduce((a, f) => a + f.qty, 0);
+    await physcad.ui.toast(physcad.tx("{0} DXF files written ({1} boards)", files.length, boards), "success");
+    return { folder, system, files: written, boards };
+  },
+});
+
+physcad.commands.register({
   id: "setUnits",
   title: "Woodwork units",
   description: "Choose imperial (3/4\" stock, inch cut lists) or metric (18 mm stock, mm cut lists) for new cabinets and cut lists.",

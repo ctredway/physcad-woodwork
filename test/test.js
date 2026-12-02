@@ -1,7 +1,7 @@
 // node test/test.js : checks the cabinet core (no PhysCAD needed)
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const ctx = {}; vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "build-cabinet.js"), "utf8") + ";this.build=build;this.wwParts=wwParts;this.wwNormalize=wwNormalize;this.wwCutList=wwCutList;this.wwCutListCsv=wwCutListCsv;this.wwFormat=wwFormat;", ctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "build-cabinet.js"), "utf8") + ";this.build=build;this.wwParts=wwParts;this.wwNormalize=wwNormalize;this.wwCutList=wwCutList;this.wwCutListCsv=wwCutListCsv;this.wwFormat=wwFormat;this.wwDxfFiles=wwDxfFiles;this.wwLoops=wwLoops;", ctx);
 const r0 = (c) => ctx.build(c, {}).bodies;
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log("FAIL", m); } };
 
@@ -187,6 +187,96 @@ for (const [bad, msg] of [
   [{ topDrawerAcross: true, height: 250, toeKickHeight: 0 }, "too short for a drawer across"],
   [{ width: 150, dividers: 1, fronts: [{ type: "drawers" }, { type: "drawers" }] }, "bay too narrow for a drawer box"],
 ]) { let t = null; try { ctx.wwParts(ctx.wwNormalize(bad)); } catch (e) { t = e.message; } ok(t, msg + " should be refused"); }
+// ---- DXF files for CNC, read back with test/dxf-read.js (not the writer's own code)
+{
+  const { readDxf, polyArea } = require("./dxf-read.js");
+  // a board's true volume: its box less its box cuts (exact, on a grid of the cut edges), less its holes
+  const volume = (q) => {
+    const b = q.box, boxes = q.cuts.filter((c) => c.box).map((c) => c.box);
+    const ax = [0, 1, 2].map((k) => [...new Set([b[k], b[k + 3]].concat(boxes.flatMap((c) => [c[k], c[k + 3]])).filter((v) => v >= b[k] && v <= b[k + 3]))].sort((x, y) => x - y));
+    let v = 0;
+    for (let i = 0; i + 1 < ax[0].length; i++) for (let j = 0; j + 1 < ax[1].length; j++) for (let k = 0; k + 1 < ax[2].length; k++) {
+      const m = [(ax[0][i] + ax[0][i + 1]) / 2, (ax[1][j] + ax[1][j + 1]) / 2, (ax[2][k] + ax[2][k + 1]) / 2];
+      if (!boxes.some((c) => m[0] > c[0] && m[0] < c[3] && m[1] > c[1] && m[1] < c[4] && m[2] > c[2] && m[2] < c[5]))
+        v += (ax[0][i + 1] - ax[0][i]) * (ax[1][j + 1] - ax[1][j]) * (ax[2][k + 1] - ax[2][k]);
+    }
+    for (const c of q.cuts) if (c.hole) { const h = c.hole, len = Math.min(h.x0 + h.len, b[3]) - Math.max(h.x0, b[0]); if (len > 0) v -= Math.PI * h.d * h.d / 4 * len; }
+    return v;
+  };
+  // the same volume from a DXF alone: outline area x thickness, less each pocket and hole by its layer's depth
+  const layerDepth = (name, T, s) => { const m = /_(THRU|[0-9.]+(?:in|mm))(?:_B)?$/.exec(name); return m[1] === "THRU" ? T : parseFloat(m[1]) * s; };
+  const dxfVolume = (d, T, s) => {
+    let v = 0;
+    for (const p of d.polylines) {
+      const a = Math.abs(polyArea(p.pts)) * s * s;
+      v += p.layer === "OUTLINE" ? a * T : -a * layerDepth(p.layer, T, s);
+    }
+    for (const c of d.circles) v -= Math.PI * (c.r * s) ** 2 * layerDepth(c.layer, T, s);
+    return v;
+  };
+  let files = 0;
+  for (const c of cases) {
+    const name = JSON.stringify(c), p = ctx.wwNormalize(c), parts = ctx.wwParts(p);
+    for (const system of [p.system]) {
+      const fl = ctx.wwDxfFiles([{ name: "Cab", params: c }], system), s = system === "imperial" ? 25.4 : 1;
+      files += fl.length;
+      ok(fl.reduce((a, f) => a + f.qty, 0) === parts.length, name + " DXF: every board in a file once");
+      ok(new Set(fl.map((f) => f.folder + "/" + f.name)).size === fl.length, name + " DXF: file names unique");
+      // each part's volume, to match against the files (a file's boards are identical, so any of them)
+      const vols = parts.map(volume);
+      for (const f of fl) {
+        const d = readDxf(f.text), tag = name + " DXF " + f.folder + "/" + f.name;
+        ok(!d.errors.length && d.version === "AC1009" && d.units === (system === "imperial" ? 1 : 4), tag + " reads: " + d.errors.join("; "));
+        const out = d.polylines.filter((q) => q.layer === "OUTLINE");
+        ok(out.length === 1 && d.polylines.every((q) => q.closed && q.pts.length >= 3), tag + " one closed outline");
+        if (out.length !== 1) continue;
+        const xs = out[0].pts.map((q) => q[0] * s), ys = out[0].pts.map((q) => q[1] * s);
+        ok(Math.abs(Math.min(...xs)) < 1e-3 && Math.abs(Math.min(...ys)) < 1e-3 && Math.abs(Math.max(...xs) - f.length) < 1e-3 && Math.abs(Math.max(...ys) - f.width) < 1e-3, tag + " outline is the board's size");
+        for (const q of d.polylines.concat(d.circles.map((c) => ({ layer: c.layer, pts: [[c.x, c.y]] })))) {
+          if (q.layer === "OUTLINE") continue;
+          const dep = layerDepth(q.layer, f.thickness, s);
+          ok(dep > 0 && (dep < f.thickness - 1e-6 || /THRU/.test(q.layer)), tag + " " + q.layer + " depth less than the board");
+          ok(q.pts.every((pt) => pt[0] * s > -1e-3 && pt[0] * s < f.length + 1e-3 && pt[1] * s > -1e-3 && pt[1] * s < f.width + 1e-3), tag + " " + q.layer + " on the board");
+        }
+        const v = dxfVolume(d, f.thickness, s);
+        ok(vols.some((pv) => Math.abs(pv - v) < Math.max(1, pv * 1e-6)), tag + " volume from the DXF " + Math.round(v) + " matches no board");
+      }
+    }
+  }
+  // the left side of a 54" butt base with a drawer across: PhysCAD's own export of its inside face
+  // (notch 0-101.6 x 533.4-609.6; holes at 37 and 566.25 from the front, 184.65..472.65 up), turned half a turn
+  {
+    const p = { system: "imperial", dividers: 2, shelves: 1, topDrawerAcross: true, width: 1371.6, fronts: [{ type: "drawerDoors" }, { type: "drawers", drawers: 4 }, { type: "doors" }] };
+    const f = ctx.wwDxfFiles([{ name: "K", params: p }], "metric").find((x) => x.name === "K - Left side.dxf");
+    const d = f && readDxf(f.text);
+    ok(d && JSON.stringify(d.polylines[0].pts.map((q) => q.map((v) => +v.toFixed(2)))) === "[[0,0],[774.7,0],[774.7,76.2],[876.3,76.2],[876.3,609.6],[0,609.6]]", "left side outline as PhysCAD's, turned");
+    const hx = d ? [...new Set(d.circles.map((c) => +c.x.toFixed(2)))].sort((a, b) => a - b) : [];
+    ok(d && d.circles.length === 20 && d.circles.every((c) => c.r === 2.5 && c.layer === "DRILL_D5mm_10mm") && hx[0] === 403.65 && hx[9] === 691.65
+      && [...new Set(d.circles.map((c) => +c.y.toFixed(2)))].sort((a, b) => a - b).join() === "37,566.25", "left side pin holes as PhysCAD's, turned");
+  }
+  // names: like boards share a file and say how many; mirror-image drawer box sides are one file
+  {
+    const kb = { system: "imperial", width: 1371.6, dividers: 2, joinery: "dado", shelves: 1, topDrawerAcross: true, fronts: [{ type: "drawerDoors" }, { type: "drawers", drawers: 4 }, { type: "doors" }] };
+    const names = ctx.wwDxfFiles([{ name: "Kitchen base", params: kb }], "imperial").map((f) => f.folder + "/" + f.name);
+    for (const n of ["Carcass 3-4in/Kitchen base - Left side.dxf", "Carcass 3-4in/Kitchen base - Right side.dxf", "Fronts 3-4in/Kitchen base - Drawer front 2.1+2.2+2.3+2.4 x4.dxf",
+      "Drawer box 1-2in/Kitchen base - Drawer box side (top) x2.dxf", "Drawer box 1-2in/Kitchen base - Drawer box side 2.2+2.3 x4.dxf", "Back 1-4in/Kitchen base - Drawer bottom x5.dxf", "Carcass 3-4in/Kitchen base - Shelf x2.dxf"])
+      ok(names.includes(n), "DXF file " + n + " (have: " + names.filter((x) => x.startsWith(n.split(" - ")[0])).length + " in that folder)");
+    // a divider with fixed shelves has dados on both faces: one face's on _B layers
+    const div = ctx.wwDxfFiles([{ name: "B", params: { system: "metric", joinery: "dado", shelfType: "fixed", shelves: 2, dividers: 1 } }], "metric").find((f) => /Divider/.test(f.name));
+    const dl = readDxf(div.text).layers;
+    ok(dl.includes("POCKET_6mm") && dl.includes("POCKET_6mm_B"), "divider dados on both faces: " + dl.join(","));
+    // two cabinets with the same name don't overwrite each other
+    const two = ctx.wwDxfFiles([{ name: "X", params: {} }, { name: "X", params: {} }], "metric");
+    ok(new Set(two.map((f) => f.folder + "/" + f.name)).size === two.length, "same-named cabinets get distinct files");
+  }
+  // grid lines a hair apart (0 and -7e-14, left by arithmetic) are one line: the groove of this board was once lost
+  {
+    const r = [-7.105427357601002e-14, 6.350000000000023, 127, 12.700000000000045];
+    const loops = ctx.wwLoops([-7.105427357601002e-14, 0, 127], [0, 6.350000000000023, 12.700000000000045, 109.5375], (x, y) => x > r[0] && x < r[2] && y > r[1] && y < r[3]);
+    ok(loops.length === 1 && loops[0].length === 4, "a groove's outline survives a sliver of grid: " + JSON.stringify(loops));
+  }
+  console.log("DXF:", files, "files checked");
+}
 // the panel, on a stand-in page
 {
   const res = require("child_process").spawnSync(process.execPath, [path.join(__dirname, "panel.test.js")], { encoding: "utf8" });

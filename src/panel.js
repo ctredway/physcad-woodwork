@@ -162,6 +162,10 @@ async function init() {
   for (const ev of ["input", "change"]) $("drawers").addEventListener(ev, () => { readBay(); preview(); });
   $("allBays").addEventListener("click", () => { readBay(); const f = fronts[bayIndex()]; fronts = fronts.map(() => Object.assign({}, f)); preview(); });
   $("apply").addEventListener("click", apply);
+  $("dxf").addEventListener("click", async () => {
+    try { await physcad.commands.run("exportDxf", { system: $("system").value }); }
+    catch (e) { physcad.ui.toast(e.message, "error"); }
+  });
   $("cutlist").addEventListener("click", async () => {
     try { await physcad.commands.run("cutList", { system: $("system").value }); }
     catch (e) { physcad.ui.toast(e.message, "error"); }

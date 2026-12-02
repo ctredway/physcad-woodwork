@@ -6,7 +6,7 @@ A PhysCAD plugin (id `com.tredway.woodwork`, apiVersion 1) that adds a **cabinet
 
 - `src/core.js`: all the maths, pure JS, no PhysCAD. `WW_SYSTEMS` (stock per unit system), `WW_COMMON` (defaults), `wwNormalize` (fills and clamps settings, one `fronts` entry per bay), `wwParts` (every board as a box with cuts; throws a plain message when a layout can't be made), cut list (`wwCutList`, `wwCutListCsv`, `wwFormat`), bodies (`wwSolid`, `wwBodies`: a drawer box's parts are unioned into one body).
 - `src/build.js`: the feature's `build(params, api)`.
-- `src/main.js`: commands (Worker): `addCabinet`, `updateCabinet`, `organize`, `listCabinets`, `cutList`, `setUnits`, `open` + toolbar button. `PARAMS_SCHEMA` is what the AI sees.
+- `src/main.js`: commands (Worker): `addCabinet`, `updateCabinet`, `organize`, `listCabinets`, `cutList`, `exportDxf`, `setUnits`, `open` + toolbar button. `PARAMS_SCHEMA` is what the AI sees.
 - `src/panel.js` + `panel.html`: the panel (PhysCAD UI kit: `pc-row`, `pc-number` in mm, `pc-segmented`). The front view (SVG) is drawn in `draw()`; clicking a bay calls `selectBay(i)`.
 - Root `build-cabinet.js`, `main.js`, `panel.js` are **generated**: `node tools/bundle.js` prepends `src/core.js` to each (PhysCAD scripts can't import). Never edit them by hand.
 - `tools/package.js` packs only the runtime files into `dist/woodwork-<version>.physcadplugin` (dist is git-ignored). `plugin.json` `devIgnore` keeps src/tools/test/dist/*.md out of dev loads.
@@ -15,7 +15,7 @@ A PhysCAD plugin (id `com.tredway.woodwork`, apiVersion 1) that adds a **cabinet
 ## Workflow
 
 1. Edit `src/`, then `node tools/bundle.js`.
-2. `node test/test.js`: runs everything (864 setting combinations with overlap + layout rules, hand-checked exact sizes, cut-list rows, refusals) and `test/panel.test.js` (the real panel.js on a stand-in DOM). Keep it passing; when changing sizes on purpose, re-check the numbers by hand and update the comments that explain them.
+2. `node test/test.js`: runs everything (864 setting combinations with overlap + layout rules, hand-checked exact sizes, cut-list rows, refusals, every DXF file read back by `test/dxf-read.js` with a volume check) and `test/panel.test.js` (the real panel.js on a stand-in DOM). Keep it passing; when changing sizes on purpose, re-check the numbers by hand and update the comments that explain them.
 3. In PhysCAD the plugin is dev-loaded from this folder and reloads on file changes.
 4. Release: bump `version` in plugin.json, `node tools/package.js`, then `gh release create vX.Y.Z dist/woodwork-X.Y.Z.physcadplugin --title "Woodwork X.Y.Z" --notes-file ...` (notes: Install / New / Fixed / Not yet, like v0.3.0).
 
@@ -42,10 +42,15 @@ A PhysCAD plugin (id `com.tredway.woodwork`, apiVersion 1) that adds a **cabinet
 - Panel: a clickable front view replaced the old Bay number field.
 - New cabinets default to doors (`fronts` undefined); cabinets saved without fronts stay without.
 
+- DXF: `wwFlat` lays a board flat (grain along X, the face with the most machining up, mirrored as needed so it's seen from that face); `wwTurn` turns it half a turn; files keep whichever way round sorts first, so mirror-image boards that are the same piece flipped share a file. `wwLoops` traces outlines on a grid of the cut edges; round coordinates to 1e-6 mm (not 1e-3: 1/16" sizes end in ...75), or slivers between grid lines a hair apart lose whole pockets (this happened, see the test).
+- Left and right carcass sides are true mirror parts (notch at the front, rabbet at the back), so they get a file each.
+
 ## History
 
 - **2026-12-02, 0.2.0** (`059067f`, released): cabinet carcass feature (sides with toe-kick notch, bottom, top panel/rails/open, back inset/overlay/none, toe kick, dividers into equal bays, fixed or adjustable shelves with 5 mm pin holes), butt or dado joints, imperial/metric stock, CSV cut list with sheet estimate; each cabinet in its own component; renaming follows to the component and its tile; "Cabinets into components" command.
 - **2026-12-02, 0.3.0** (`11b5be3`, released): doors and drawers per bay, drawer boxes, cut-list materials for fronts and boxes; drawer across the top on a drawer shelf; clickable front view in the panel; fix: a new cabinet made while a cabinet's component was active went inside it (faded), now beside it; tests grown to layout rules, exact sizes and a panel test.
+
+- **2026-12-02, 0.4.0** (released): batch DXF export for CNC (`exportDxf`, panel button), chosen by Clint: CNC router layers with depths, one file per board, all sheet goods, grouped by material and thickness. PhysCAD doesn't let plugins create subfolders (tried 2026-12-02), so all files go in the picked folder with the material first in each name. Checked in PhysCAD: Kitchen base wrote 32 files, byte-identical to `wwDxfFiles`.
 
 ## Ideas not started
 
